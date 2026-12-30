@@ -1,4 +1,6 @@
-use flow_terminal::{Supervisor, Terminal, TerminalConfig, guard_sessions, host_sessions};
+use flow_terminal::{
+    Supervisor, Terminal, TerminalConfig, guard_sessions, host_sessions, reserve_id,
+};
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
@@ -158,14 +160,14 @@ fn mọi_thao_tác_của_terminal_đi_qua_được_tiến_trình_giữ_phiên() 
 fn yêu_cầu_ngoài_terminal_do_tiến_trình_giữ_phiên_trả_lời() -> TestResult {
     let folder = tempdir()?;
     let supervisor = hosted(folder.path())?;
-    let answer = supervisor.ask_host(serde_json::json!({ "path": "tệp" }))?;
+    let answer = supervisor.ask_host_for(reserve_id(), serde_json::json!({ "path": "tệp" }))?;
     assert_eq!(answer["asked"]["path"], "tệp");
     assert_eq!(
         answer["process"],
         supervisor.host_process().ok_or("no host")?
     );
     let error = Supervisor::new(CAPACITY)
-        .ask_host(serde_json::Value::Null)
+        .ask_host_for(reserve_id(), serde_json::Value::Null)
         .unwrap_err();
     assert!(error.to_string().contains("no terminal session host"));
     Ok(())
@@ -659,6 +661,95 @@ fn desk_hết_descriptor_một_lúc_thì_chờ_chứ_không_bỏ_phiên_đang_ch
         .stdin(std::process::Stdio::null())
         .status()?;
     assert!(ended.success(), "{ended}");
+    Ok(())
+}
+
+#[test]
+fn desk_có_nhiều_terminal_thử_nghiệm() -> TestResult {
+    if std::env::var("FLOW_TERMINAL_HAS_MANY").is_err() {
+        return Ok(());
+    }
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let terminals = (0..70)
+        .map(|_| shell(&supervisor, &folder))
+        .collect::<Result<Vec<_>, _>>()?;
+    let readers: Vec<_> = terminals
+        .iter()
+        .cloned()
+        .map(|terminal| {
+            thread::spawn(move || {
+                let started = Instant::now();
+                while started.elapsed() < Duration::from_secs(1) {
+                    terminal.next_output(Duration::from_millis(200))?;
+                }
+                Ok::<_, flow_terminal::TerminalError>(())
+            })
+        })
+        .collect();
+    thread::sleep(Duration::from_millis(300));
+    for terminal in &terminals {
+        assert!(terminal.try_exit_status()?.is_none());
+    }
+    for reader in readers {
+        reader.join().map_err(|_| "a reader failed")??;
+    }
+    assert!(sockets(folder.path()).len() > 1);
+    supervisor.close_all()?;
+    Ok(())
+}
+
+#[test]
+fn nhiều_terminal_hơn_một_tiến_trình_giữ_được_thì_mở_thêm_tiến_trình() -> TestResult {
+    let ended = Command::new("/bin/sh")
+        .args(["-c", "ulimit -n 256; exec \"$0\" \"$@\""])
+        .arg(std::env::current_exe()?)
+        .args([
+            "--exact",
+            "desk_có_nhiều_terminal_thử_nghiệm",
+            "--nocapture",
+        ])
+        .env("FLOW_TERMINAL_HAS_MANY", "1")
+        .stdin(std::process::Stdio::null())
+        .status()?;
+    assert!(ended.success(), "{ended}");
+    Ok(())
+}
+
+#[test]
+fn hỏi_trước_khi_mở_thì_terminal_vào_đúng_tiến_trình_đã_hỏi() -> TestResult {
+    let folder = tempdir()?;
+    let supervisor = hosted(folder.path())?;
+    let process = |answer: serde_json::Value| answer["process"].as_u64();
+    let first = reserve_id();
+    let prepared = process(supervisor.ask_host_for(first, serde_json::Value::Null)?);
+    let others = (0..45)
+        .map(|_| shell(&supervisor, &folder))
+        .collect::<Result<Vec<_>, _>>()?;
+    let config = TerminalConfig::new(folder.path()).shell("/bin/sh");
+    supervisor.open(config.reserved(first))?;
+    assert_eq!(
+        process(supervisor.ask_host_of(first, serde_json::Value::Null)?),
+        prepared
+    );
+    assert_eq!(sockets(folder.path()).len(), 2);
+    others[0].close()?;
+    let next = shell(&supervisor, &folder)?;
+    assert_eq!(
+        process(supervisor.ask_host_of(next.id(), serde_json::Value::Null)?),
+        prepared
+    );
+    supervisor.close(first)?;
+    assert_eq!(
+        process(supervisor.ask_host_of(first, serde_json::Value::Null)?),
+        prepared
+    );
+    assert!(
+        supervisor
+            .ask_host_of(reserve_id(), serde_json::Value::Null)
+            .is_err()
+    );
+    supervisor.close_all()?;
     Ok(())
 }
 

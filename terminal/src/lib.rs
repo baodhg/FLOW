@@ -403,18 +403,28 @@ impl Supervisor {
         matches!(self.place, Place::Host(_))
     }
 
-    pub fn ask_host(&self, request: Value) -> Result<Value, TerminalError> {
+    pub fn ask_host_for(&self, id: u64, request: Value) -> Result<Value, TerminalError> {
+        let host = self.hosts()?;
+        host.slot_for(id)?.client.ask(&Request::Service { request })
+    }
+
+    pub fn has_host_of(&self, id: u64) -> bool {
+        self.hosts().is_ok_and(|host| host.slot_of(id).is_some())
+    }
+
+    fn hosts(&self) -> Result<&HostPlace, TerminalError> {
         match &self.place {
             Place::Here { .. } => Err(TerminalError("there is no terminal session host".into())),
-            Place::Host(host) => host.client()?.ask(&Request::Service { request }),
+            Place::Host(host) => Ok(host),
         }
     }
 
     pub fn ask_host_of(&self, id: u64, request: Value) -> Result<Value, TerminalError> {
-        match &self.terminal(id)?.backing {
-            Backing::Here(_) => Err(TerminalError("there is no terminal session host".into())),
-            Backing::Hosted(terminal) => terminal.ask(&Request::Service { request }),
-        }
+        self.hosts()?
+            .slot_of(id)
+            .ok_or_else(|| TerminalError(format!("terminal {id} has no session host")))?
+            .client
+            .ask(&Request::Service { request })
     }
 
     pub fn ask_every_host(&self, request: &Value) -> Result<Vec<Value>, TerminalError> {
@@ -434,12 +444,9 @@ impl Supervisor {
             Place::Host(host) => host.adopt()?,
         };
         let mut terminals = Vec::new();
-        for (client, listed) in found.hosts {
-            for Listed { id, note, heading } in listed {
-                let hosted = HostedTerminal::new(id, Arc::clone(&client), heading);
-                let backing = Backing::Hosted(Arc::new(hosted));
-                terminals.push((Terminal { id, backing }, note));
-            }
+        for (slot, Listed { id, note, heading }) in found.terminals {
+            let backing = Backing::Hosted(Arc::new(HostedTerminal::new(id, slot, heading)));
+            terminals.push((Terminal { id, backing }, note));
         }
         if let Some(last) = terminals.iter().map(|(terminal, _)| terminal.id).max() {
             NEXT_ID.fetch_max(last + 1, Ordering::Relaxed);
@@ -539,11 +546,13 @@ impl Supervisor {
                 Backing::Here(open_here(config, id, *capacity, guard.as_ref())?)
             }
             Place::Host(host) => {
-                let client = host.client()?;
+                let slot = host.slot_for(id)?;
                 let environment = write_environment(std::env::vars_os());
                 let heading = config.heading.clone();
-                client.exchange::<u64>(&Request::Open { config }, &environment)?;
-                Backing::Hosted(Arc::new(HostedTerminal::new(id, client, heading)))
+                slot.client
+                    .exchange::<u64>(&Request::Open { config }, &environment)
+                    .inspect_err(|_| slot.free())?;
+                Backing::Hosted(Arc::new(HostedTerminal::new(id, slot, heading)))
             }
         };
         let terminal = Terminal { id, backing };
