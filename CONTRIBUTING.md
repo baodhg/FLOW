@@ -191,7 +191,7 @@ If you cannot write the Vietnamese part, write it in English and say so in the p
 
 - One topic per pull request. An issue is not required, but link one with `Fixes #123` if it exists.
 - Use a [Conventional Commits](https://www.conventionalcommits.org) title such as `fix: hide npm tokens`. It becomes the commit message.
-- The Ubuntu check must pass. The macOS check is informative because runners are not always available. A maintainer may need to approve the first run for new contributors.
+- The Ubuntu check is the only one GitHub requires. Before a merge, the full commands above must also have passed on a Mac; if you do not have one, say so and a maintainer runs them. The macOS check in CI does not block a merge and nobody waits for it, because GitHub does not always provide a runner. When it fails, a maintainer finds the cause; if the change caused it, the fix comes first. A maintainer may need to approve the first run for new contributors.
 - A maintainer merges by squashing. You stay the author of the commit.
 
 You may use AI tools. Say which one, and make sure you understand and have tested the change. Credit it with an `Assisted-by:` line, not `Co-authored-by:`.
