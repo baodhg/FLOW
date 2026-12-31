@@ -698,6 +698,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | Tệp | Nội dung |
 |---|---|
 | `evals/ask.json` | 30 câu hỏi cho `ask`, gồm cả câu không có đáp án |
+| `evals/search-2026-12-31.json` | 40 câu tìm tệp đã dùng để kiểm lại cổng M3; từ nay là dữ liệu phát triển |
 
 ## Tài liệu
 

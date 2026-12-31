@@ -1,6 +1,6 @@
 # Lộ trình
 
-**M3 đã qua cổng ngày 26/12/2026.** Trên bộ kín thứ ba, bản `2074c28` tìm đúng tệp trong năm đoạn đầu ở 10/20 câu ngay lượt đầu và [17/20 câu sau tối đa ba lượt](#kết-quả-cổng-m3-theo-cách-đo-tối-đa-3-lần-tìm-26122026-đạt). Kết quả vừa chạm ngưỡng. Cần thêm bộ kín độc lập để đánh giá độ ổn định.
+**M3 đã qua cổng ngày 26/12/2026.** Trên bộ kín thứ ba, bản `2074c28` tìm đúng tệp trong năm đoạn đầu ở 10/20 câu ngay lượt đầu và [17/20 câu sau tối đa ba lượt](#kết-quả-cổng-m3-theo-cách-đo-tối-đa-3-lần-tìm-26122026-đạt). Ngày 31/12/2026, bản `45a04692` đạt [36/40 trên bộ kín thứ tư](#kiểm-lại-cổng-m3-trên-bộ-kín-thứ-tư-31122026-đạt), ngưỡng 34/40, với 24/40 ngay lượt đầu.
 
 M1 đã qua cổng ngày 24/12/2026, W ngày 25/12/2026, M2 và M2.5 ngày 26/12/2026. Lộ trình được duyệt ngày 23/12/2026. Ngày 24/12/2026, người dùng chuyển MCP từ M6 lên M2.5 (REQ-018) và mở mốc W chạy song song M2 (ADR-0014).
 
@@ -552,6 +552,53 @@ Câu trúng lần đầu ở lần tìm thứ nhất, thứ hai và thứ ba l�
 
 Kết quả vừa đúng ngưỡng sau một lượt chấm, nên chưa đủ để nói kết quả ổn định. Một câu trượt nữa là không qua. Cả ba câu trượt đều là câu tiếng Anh, hai trong số đó ở xterm. Cách đo này cần model tại máy chạy. Kết quả không áp dụng cho một lần `flow_search` qua MCP. Bộ này đã dùng một lần nên không dùng lại cho lần chấm kín sau.
 
+### Kiểm lại cổng M3 trên bộ kín thứ tư, 31/12/2026: đạt
+
+**Đạt 36/40, ngưỡng 34/40.** Lần tìm đầu trúng 24/40. Tiếng Việt 19/20, tiếng Anh 17/20. Không lỗi model. Kết quả trên bộ mới cho thấy lần đạt 17/20 trước đó lặp lại được.
+
+Người dùng chốt trước khi chấm: 40 câu thay vì 20 để bớt phụ thuộc may rủi, cùng tỉ lệ 85%, chấm đúng một lượt. Cách chấm giữ như [cách đo cổng M3](#cách-đo-cổng-m3-tối-đa-3-lần-tìm-26122026). Bộ gồm bốn repo chưa từng dùng để đo hay tinh chỉnh, mỗi repo 5 câu tiếng Việt và 5 câu tiếng Anh. Hai phiên agent soạn độc lập, mỗi phiên hai repo, không chạy công cụ tìm của FLOW. Bản khoá SHA-256 được đăng ở [#354](https://github.com/baodhg/FLOW/issues/354#issuecomment-8250152306) trước khi chạy lần tìm đầu tiên.
+
+Chạy lúc 16:30 trên bản `45a04692`, CLI release, macOS 27.3 arm64, Apple M6 32 GB, Qwen3.6 35B-A3B UD-IQ4_XS, llama.cpp b13368, context 34.048, cùng tham số máy chủ như lần trước.
+
+| Repo | Việt, lần đầu | Việt, tối đa 3 lần | Anh, lần đầu | Anh, tối đa 3 lần |
+|---|---:|---:|---:|---:|
+| tantivy 0.27.0 (Rust, 616 tệp) | 3/5 | 5/5 | 3/5 | 3/5 |
+| rxjs 7.8.2 (TypeScript, 1.288 tệp) | 2/5 | 4/5 | 3/5 | 4/5 |
+| marshmallow 4.4.0 (Python, 103 tệp) | 4/5 | 5/5 | 3/5 | 5/5 |
+| cobra v1.10.2 (Go, 66 tệp) | 4/5 | 5/5 | 2/5 | 5/5 |
+| **Tổng** | **13/20** | **19/20** | **11/20** | **17/20** |
+
+Câu trúng lần đầu ở lần tìm thứ nhất, thứ hai và thứ ba lần lượt là 24, 10 và 2 câu. Dùng 98 lần tìm. Mỗi câu mất trung vị 3,82 giây, p95 4,60 giây. Lần tìm đầu mất trung vị 82 ms, p95 180 ms.
+
+Bốn câu trượt đều ở hai repo lớn. Hạng là vị trí của đoạn đầu tiên thuộc tệp đúng trong 50 đoạn, tìm lại sau khi chấm bằng đúng các truy vấn đã dùng:
+
+| Câu | Tệp đúng | Hạng qua ba lần tìm | Vì sao trượt |
+|---|---|---|---|
+| 7, tantivy, Anh | `columnar/src/columnar/writer/column_writers.rs` | 38, ngoài 50, ngoài 50 | Từ về kiểu số có dày đặc trong các hàm tính toán và test |
+| 10, tantivy, Anh | `src/reader/warming.rs` | ngoài 50 cả ba | Câu hỏi không có từ nào của mã; model gửi lại đúng truy vấn cũ ở lần ba |
+| 24, rxjs, Việt | `src/internal/Subscription.ts` | 25, 6, 16 | Lần hai chỉ kém một bậc; lần ba tệ hơn |
+| 27, rxjs, Anh | `src/internal/operators/share.ts` | 42, 7, 7 | `refCount` và phần web socket đứng trước |
+
+| Thành phần | SHA-256 |
+|---|---|
+| Đề, `evals/search-2026-12-31.json` | `94520e95be63c9c401b4c46b77d406f1fe81a4f364d317b9bfdf25383384dfbb` |
+| Tệp chấm `tests/search_eval.rs` | `c20ebba326ce3e50e077c415d7c6faa697009ac2a1a51559497104916f9dabbd` |
+| CLI | `f723706209b6708f1eb4115aff049aa0112db7292906b7262955b8b7162c3b02` |
+| Model | `649d7508507b84638732c4f52c24c8b15843c6dca2f3ff793ae07c14a67ebbb3` |
+
+Tệp chấm khác lần trước ở phần đo thêm hạng và số dòng, không khác ở cách tính trúng. Chạy lại: tải bốn repo ở đúng phiên bản trên vào một thư mục, chạy `llama-server` theo cấu hình lớp 2, rồi:
+
+```sh
+FLOW_EVAL_ROOT=<thư mục> FLOW_EVAL_SUITE=evals/search-2026-12-31.json FLOW_EVAL_MULTI_SEARCH=1 cargo test --locked --release --test search_eval -- --ignored --nocapture
+```
+
+Giới hạn:
+
+- Với 40 câu, khoảng tin cậy 95% của tỉ lệ 90% là từ 77% tới 96%, nên chưa thể nói chắc tỉ lệ thật trên 85%.
+- Hai phiên soạn câu cùng một họ model; chưa có người đọc lại đề để tìm câu mơ hồ.
+- Cần model tại máy. Một lần tìm mặc định chỉ trúng 24/40, và đó là điều một lần `flow_search` qua MCP nhận được.
+- Bộ này đã dùng một lần nên từ nay là dữ liệu phát triển, không dùng để chấm kín nữa.
+
 ## Cổng M1
 
 Đo khi trình soạn thảo và Docker đang mở.
@@ -639,7 +686,7 @@ Sáu bài chạy riêng gồm đánh giá hỏi đáp, tìm kiếm, đo Git, đ�
 - **Kiến trúc.** Trên `c16aec3`, kiểm tra chiều phụ thuộc của lõi và terminal đã qua. Hai ca trong `desk/tests/ask.rs` và `tests/mcp.rs` xác nhận Desk vẫn lấy luật của repo gốc, CLI và MCP cùng trả mã chưa commit của cây con và báo tệp bị bỏ.
 
 - **Bàn giao.** WebKit trên bản thử `b70b3d7` với cài đặt tạm chuyển đúng 1.040 byte sang Codex và 1.039 byte sang Claude khi chỉ tính nội dung bên trong thẻ dán. Hai phiên đáp đúng mã mẫu. Trên `47c2cd0`, đóng nơi nhận giữ nguyên bản nháp và đổi nhánh chặn gửi. Hai lượt này chỉ kiểm việc chuyển nội dung, chưa đo khả năng tự tiếp tục một nhiệm vụ.
-- **Lõi Rust. Độ ổn định của M3 cần đo thêm.** Trên cùng bản `874f8fa`, chế độ `--rewrite` đạt 17/20 ở [bộ kín thứ nhất](#chấm-kín-sau-adr-0023-26122026) và 15/20 ở [bộ kín thứ hai](#chấm-kín-bộ-thứ-hai-sau-adr-0023-26122026). Chế độ mặc định lần lượt đạt 16/20 và 10/20. Chỉ lượt viết lại trên bộ thứ nhất chạm ngưỡng 17/20. Không dùng lại hai bộ này để chấm kín. [Cách đo mới](#cách-đo-cổng-m3-tối-đa-3-lần-tìm-26122026) cho phép tối đa ba lần tìm mỗi câu. Trên bộ kín thứ ba, bản `2074c28` đạt 10/20 ở lần tìm đầu và 17/20 sau tối đa ba lần tìm (10/10 tiếng Việt, 7/10 tiếng Anh). Một lượt vừa đủ ngưỡng chưa chứng minh được độ ổn định.
+- **Lõi Rust. Độ ổn định của M3 đã đo thêm.** Trên cùng bản `874f8fa`, chế độ `--rewrite` đạt 17/20 ở [bộ kín thứ nhất](#chấm-kín-sau-adr-0023-26122026) và 15/20 ở [bộ kín thứ hai](#chấm-kín-bộ-thứ-hai-sau-adr-0023-26122026). Chế độ mặc định lần lượt đạt 16/20 và 10/20. Chỉ lượt viết lại trên bộ thứ nhất chạm ngưỡng 17/20. Không dùng lại hai bộ này để chấm kín. [Cách đo mới](#cách-đo-cổng-m3-tối-đa-3-lần-tìm-26122026) cho phép tối đa ba lần tìm mỗi câu. Trên bộ kín thứ ba, bản `2074c28` đạt 10/20 ở lần tìm đầu và 17/20 sau tối đa ba lần tìm (10/10 tiếng Việt, 7/10 tiếng Anh). Một lượt vừa đủ ngưỡng chưa chứng minh được độ ổn định, nên ngày 31/12/2026 đã chấm thêm [bộ kín thứ tư](#kiểm-lại-cổng-m3-trên-bộ-kín-thứ-tư-31122026-đạt) và đạt 36/40.
 - **Nhiều agent.** Loại đợt đo Git lúc 16:04 vì trùng kiểm tra macOS. Đợt đo riêng ngày 26/12/2026 có 468 cập nhật ở bản gốc `874f8fa` với 1, 4 và 8 cây, thêm 288 cập nhật ở bản thử `0c850f9` với 8 cây. Cả hai dùng cùng phép đo IPC. So riêng 288 cập nhật mỗi bản khi tám cây cùng có commit, số lệnh Git giảm từ 29,59 xuống 20,00 mỗi giây (32,4%). P95 gộp giảm từ 1.224 xuống 1.129 ms (7,8%). Trên `3c72a8b` có sandbox, 100 vòng đóng mở với agent giả đã qua trong 189,76 giây. Hai lượt chạy bền dừng ở phút 72 và phút 10. Không cộng dồn hai lượt này. Lượt độc lập trên nền `874f8fa` có thêm phép đo trước khi Desk áp dụng sandbox, từ 17:08:40 ngày 26/12/2026 với tám shell giả ghi đủ 121 mốc từ phút 0 tới phút 120 trên cùng tiến trình. Mỗi phút kiểm đúng phiên và worktree. RSS 16320–28960 KiB, 31–35 luồng và 27–31 mô tả tệp. Sau khi dừng, danh sách phiên và cây theo dõi đều rỗng, cả tám tiến trình con đã thoát.
 - **Quét và huỷ.** Đo riêng trên bản `874f8fa` có thêm phép đo quét. Đủ 24 tổ hợp gồm bốn mức từ 1.000 đến 100.000 tệp, 1, 4 hoặc 8 phiên và hai thao tác. Với 100.000 tệp và 8 phiên, sau khi tách vòng đầu, mỗi thao tác có 104 mẫu. P95 quét là 4.409 ms, p95 từ lúc yêu cầu huỷ tới lúc dừng là 15,24 ms. Đây là số đo gốc của lõi. Trên `c16aec3`, hai test Desk xác nhận truy vấn cũ kết thúc vẫn giữ quyền huỷ truy vấn mới trùng mã và huỷ khi quét sẽ chặn bước gọi harness.
 - **Desk.** Trên bản tích hợp `4cb635f`, chạy ca SIGKILL của Terminal 30 lượt riêng và 30 lượt cùng 20 test khác. Tính từ lúc gửi tín hiệu, p95 và tối đa lần lượt là 394,153 và 403,351 ms khi chạy riêng, 1.458,123 và 1.477,202 ms khi có tải. Cả 60 lượt đều dưới hai giây. Ở lớp Desk, trên cùng bản, 30 lượt riêng và 30 lượt cùng 13 test khác đều không còn tiến trình con khi kiểm hai giây sau `wait`. Phép kiểm này từng thấy tiến trình còn sống trên `47c2cd0`. Chưa xác định nguyên nhân lần đó.

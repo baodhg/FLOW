@@ -1,0 +1,602 @@
+[
+ {
+  "repo": "tantivy",
+  "language": "vi",
+  "question": "Khi index có nhiều segment kích thước chênh lệch nhau, chính sách mặc định gom chúng thành nhóm như thế nào và dựa vào đâu để quyết định nhóm nào được đem đi gộp?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/indexer/log_merge_policy.rs",
+    "primary": true,
+    "start_line": 94,
+    "end_line": 127
+   }
+  ],
+  "note": "Segments are grouped into log2-size levels; a level is merged if it has enough segments or one exceeds the deleted-docs ratio."
+ },
+ {
+  "repo": "tantivy",
+  "language": "vi",
+  "question": "Khi hiển thị đoạn trích có tô đậm từ khóa trong kết quả tìm kiếm, văn bản dài được cắt thành các đoạn ra sao và đoạn nào được chọn nếu có nhiều đoạn bằng điểm?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/snippet/mod.rs",
+    "primary": true,
+    "start_line": 217,
+    "end_line": 275
+   }
+  ],
+  "note": "Tokens are packed into fragments up to a maximum length, scored by matched terms; the best score wins, earliest offset on ties."
+ },
+ {
+  "repo": "tantivy",
+  "language": "vi",
+  "question": "Người dùng gõ một cụm từ mà từ cuối mới gõ dở: lúc chạy trên từng segment, các từ hoàn chỉnh có thể khớp với phần gõ dở được tìm trong từ điển thế nào và giới hạn số lượng ở đâu?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/query/phrase_prefix_query/phrase_prefix_weight.rs",
+    "primary": true,
+    "start_line": 56,
+    "end_line": 113
+   }
+  ],
+  "note": "It range-scans the term dictionary from the prefix to its end and collects postings until max_expansions is reached."
+ },
+ {
+  "repo": "tantivy",
+  "language": "vi",
+  "question": "Lúc dọn các file không còn được index dùng tới, làm sao tránh xóa nhầm file vừa mới tạo hoặc file mà tiến trình khác sắp mở, và nếu xóa thất bại thì xử lý thế nào?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/directory/managed_directory.rs",
+    "primary": true,
+    "start_line": 126,
+    "end_line": 179
+   }
+  ],
+  "note": "Living files are computed while holding the managed-files read lock and the meta lock; failed deletions are logged and stay managed."
+ },
+ {
+  "repo": "tantivy",
+  "language": "vi",
+  "question": "Bộ lọc tách từ ghép kiểu tiếng Đức dựa trên từ điển làm gì khi chỉ một phần của từ khớp với từ điển, có giữ nguyên từ gốc không?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/tokenizer/split_compound_words.rs",
+    "primary": true,
+    "start_line": 128,
+    "end_line": 187
+   }
+  ],
+  "note": "It splits only if consecutive dictionary matches cover the entire token; otherwise the original token is emitted."
+ },
+ {
+  "repo": "tantivy",
+  "language": "en",
+  "question": "When an index file is opened, how does the library detect that the file is truncated, corrupted, or written by a release too old to be supported before handing back its actual content?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/directory/footer.rs",
+    "primary": true,
+    "start_line": 54,
+    "end_line": 109
+   }
+  ],
+  "note": "The trailing length and magic number are checked, along with size bounds, before the metadata is parsed and the body sliced off."
+ },
+ {
+  "repo": "tantivy",
+  "language": "en",
+  "question": "While documents are being added, how is it decided whether a dynamically typed numeric column ends up stored as signed integers, unsigned integers or floats when the values seen are mixed?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "columnar/src/columnar/writer/column_writers.rs",
+    "primary": true,
+    "start_line": 156,
+    "end_line": 211
+   }
+  ],
+  "note": "Range flags are updated for each value and the first compatible type is picked in the order i64, u64, f64."
+ },
+ {
+  "repo": "tantivy",
+  "language": "en",
+  "question": "How is the memory used by an analytics request counted across segments that run in parallel, and how does a finished segment give its share back so the request does not hit the cap?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/aggregation/agg_limits.rs",
+    "primary": true,
+    "start_line": 47,
+    "end_line": 106
+   }
+  ],
+  "note": "Clones share an atomic counter but track their own allocation, which is subtracted on drop; exceeding the limit returns an error."
+ },
+ {
+  "repo": "tantivy",
+  "language": "en",
+  "question": "During indexing, each term accumulates a growing byte list in memory. How does the storage for that list grow so that rare terms stay cheap and very frequent terms do not waste half their space?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "stacker/src/expull.rs",
+    "primary": true,
+    "start_line": 77,
+    "end_line": 122
+   }
+  ],
+  "note": "It is a linked list of arena blocks starting at 8 bytes and doubling up to a 32KB cap."
+ },
+ {
+  "repo": "tantivy",
+  "language": "en",
+  "question": "An application can register its own caches to be filled before a new view of the index is served. How does the library notice that older views are gone and tell those caches to drop stale entries?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/reader/warming.rs",
+    "primary": true,
+    "start_line": 107,
+    "end_line": 162
+   }
+  ],
+  "note": "A background thread periodically compares warmed generation ids with live ones and calls garbage_collect on warmers if any was dropped."
+ },
+ {
+  "repo": "marshmallow",
+  "language": "vi",
+  "question": "Khi xuất một đối tượng ra dữ liệu, giá trị được lấy theo kiểu dict hay theo thuộc tính trước, và tên có dấu chấm để đi sâu vào đối tượng con được xử lý thế nào?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/marshmallow/utils.py",
+    "primary": true,
+    "start_line": 97,
+    "end_line": 123
+   }
+  ],
+  "note": "The key is split on dots; each step tries obj[key] first and falls back to getattr."
+ },
+ {
+  "repo": "marshmallow",
+  "language": "vi",
+  "question": "Nếu cùng một chỗ trong dữ liệu đầu vào phát sinh nhiều lỗi, lúc là chuỗi, lúc là danh sách, lúc là dict, thì chúng được gộp lại thành một cấu trúc duy nhất theo quy tắc nào?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/marshmallow/error_store.py",
+    "primary": true,
+    "start_line": 37,
+    "end_line": 71
+   }
+  ],
+  "note": "Lists are concatenated, dicts merged recursively, and non-dict errors go under the _schema key when combined with a dict."
+ },
+ {
+  "repo": "marshmallow",
+  "language": "vi",
+  "question": "Khi nạp một dict có kiểu riêng cho cả khóa lẫn giá trị, nếu vài khóa hoặc giá trị không hợp lệ thì lỗi được báo theo từng phần tử ra sao và phần dữ liệu hợp lệ có được giữ lại không?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/marshmallow/fields.py",
+    "primary": true,
+    "start_line": 1678,
+    "end_line": 1718
+   }
+  ],
+  "note": "Errors are collected per key under \"key\" and \"value\", then raised together with the valid partial result."
+ },
+ {
+  "repo": "marshmallow",
+  "language": "vi",
+  "question": "Hai thuộc tính khai báo khác nhau nhưng lại dùng chung một tên khóa khi xuất ra, hoặc cùng ghi vào một thuộc tính đích khi nạp vào, thì bị phát hiện ở đâu và lúc nào?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/marshmallow/schema.py",
+    "primary": true,
+    "start_line": 1018,
+    "end_line": 1053
+   }
+  ],
+  "note": "_init_fields checks for duplicate data keys among dump fields and duplicate attributes among load fields and raises ValueError."
+ },
+ {
+  "repo": "marshmallow",
+  "language": "vi",
+  "question": "Khi nạp vào một mốc ngày giờ thiếu thông tin múi giờ trong khi kiểu dữ liệu bắt buộc phải có múi giờ, thư viện sẽ từ chối hay tự gán múi giờ?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/marshmallow/fields.py",
+    "primary": true,
+    "start_line": 1397,
+    "end_line": 1417
+   }
+  ],
+  "note": "AwareDateTime rejects naive values unless default_timezone is set, in which case that timezone is attached."
+ },
+ {
+  "repo": "marshmallow",
+  "language": "en",
+  "question": "If two classes share the same name but live in different modules, what happens when one of them is looked up by its short name, and how can the lookup be made unambiguous?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/marshmallow/class_registry.py",
+    "primary": true,
+    "start_line": 49,
+    "end_line": 103
+   }
+  ],
+  "note": "Both are kept under the short name so lookup raises RegistryError; the full module-qualified path resolves it."
+ },
+ {
+  "repo": "marshmallow",
+  "language": "en",
+  "question": "How does the web address check treat a local file link that has three slashes and no host, and how are disallowed protocols rejected?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/marshmallow/validate.py",
+    "primary": true,
+    "start_line": 218,
+    "end_line": 244
+   }
+  ],
+  "note": "The scheme is checked against the allowed set first; for file:/// localhost is filled in before regex matching."
+ },
+ {
+  "repo": "marshmallow",
+  "language": "en",
+  "question": "When loading input with only some keys allowed to be absent, how are dotted names in that allow-list passed down so they apply to the inner object?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/marshmallow/schema.py",
+    "primary": true,
+    "start_line": 646,
+    "end_line": 678
+   }
+  ],
+  "note": "Entries starting with \"<attr>.\" have the prefix stripped and are passed as the nested partial argument."
+ },
+ {
+  "repo": "marshmallow",
+  "language": "en",
+  "question": "Hooks can run on each item or on the whole list. In which order do these two kinds run when dumping compared with loading, and why is it reversed?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/marshmallow/schema.py",
+    "primary": true,
+    "start_line": 1076,
+    "end_line": 1122
+   }
+  ],
+  "note": "Dumping runs per-item hooks before collection hooks (which may add an envelope); loading runs collection hooks first."
+ },
+ {
+  "repo": "marshmallow",
+  "language": "en",
+  "question": "How can custom serialization functions reach ambient per-call data, such as the current user, without it being passed as an argument, and how is the previous value restored when blocks are nested?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/marshmallow/experimental/context.py",
+    "primary": true,
+    "start_line": 42,
+    "end_line": 71
+   }
+  ],
+  "note": "A with-block sets a contextvars.ContextVar on enter and resets it with the saved token on exit."
+ },
+ {
+  "repo": "rxjs",
+  "language": "vi",
+  "question": "Một luồng có khả năng phát lại giá trị cũ cho người đăng ký đến sau, bị giới hạn cả về số lượng lẫn thời gian lưu; các giá trị thừa hoặc đã hết hạn được loại khỏi bộ nhớ như thế nào?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/internal/ReplaySubject.ts",
+    "primary": true,
+    "start_line": 88,
+    "end_line": 109
+   }
+  ],
+  "note": "The buffer is spliced to the size limit, then entries whose stored expiry timestamp has passed are removed."
+ },
+ {
+  "repo": "rxjs",
+  "language": "vi",
+  "question": "Nếu tôi gửi tin nhắn lên server trong khi kết nối socket còn chưa mở xong thì tin đó có bị mất không, hay được giữ lại rồi gửi đi lúc nào?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/internal/observable/dom/WebSocketSubject.ts",
+    "primary": true,
+    "start_line": 285,
+    "end_line": 335
+   }
+  ],
+  "note": "Messages are queued in a replaying destination and flushed through the real sending subscriber once the socket opens."
+ },
+ {
+  "repo": "rxjs",
+  "language": "vi",
+  "question": "Khi chia một luồng thành nhiều nhóm theo khoá, nếu bên nhận chính đã huỷ đăng ký nhưng vẫn còn người đang nghe một nhóm con thì kết nối tới nguồn có bị cắt ngay không?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/internal/operators/groupBy.ts",
+    "primary": true,
+    "start_line": 243,
+    "end_line": 275
+   }
+  ],
+  "note": "No; active group subscriptions are counted and the source is only unsubscribed when the count is zero after teardown was attempted."
+ },
+ {
+  "repo": "rxjs",
+  "language": "vi",
+  "question": "Lúc huỷ đăng ký, nếu một hàm dọn dẹp ném lỗi thì các hàm dọn dẹp còn lại có được chạy tiếp không và những lỗi đó được gom lại ra sao?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/internal/Subscription.ts",
+    "primary": true,
+    "start_line": 47,
+    "end_line": 96
+   }
+  ],
+  "note": "Each finalizer runs in its own try/catch, nested errors are flattened, and one combined error is thrown at the end."
+ },
+ {
+  "repo": "rxjs",
+  "language": "vi",
+  "question": "Một tác vụ hẹn giờ tự lên lịch lại cho chính nó với cùng khoảng chờ thì bộ đếm giờ cũ được dùng tiếp hay bị huỷ để tạo cái mới?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/internal/scheduler/AsyncAction.ts",
+    "primary": true,
+    "start_line": 52,
+    "end_line": 83
+   }
+  ],
+  "note": "The existing interval id is reused when the delay is unchanged and the action has already executed; otherwise it is cleared and a new one requested."
+ },
+ {
+  "repo": "rxjs",
+  "language": "en",
+  "question": "When sending an HTTP request from the browser, how is it decided whether the anti-forgery token stored in a cookie gets copied into a request header?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/internal/ajax/ajax.ts",
+    "primary": true,
+    "start_line": 370,
+    "end_line": 378
+   }
+  ],
+  "note": "Only if credentials are enabled or the request is same-origin, both cookie and header names are configured, and the cookie is present."
+ },
+ {
+  "repo": "rxjs",
+  "language": "en",
+  "question": "After the last consumer of a multiplexed source leaves, how can the library either drop the upstream connection at once, keep it open, or wait for some other signal before dropping it?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/internal/operators/share.ts",
+    "primary": true,
+    "start_line": 245,
+    "end_line": 267
+   }
+  ],
+  "note": "The reset option may be true (reset now), false (never), or a function whose returned notifier triggers the reset on its first value."
+ },
+ {
+  "repo": "rxjs",
+  "language": "en",
+  "question": "In virtual-time tests that use text diagrams, how is a duration such as '250ms' or '2s' written inside the diagram recognised and turned into a jump forward in time?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/internal/testing/TestScheduler.ts",
+    "primary": true,
+    "start_line": 386,
+    "end_line": 418
+   }
+  ],
+  "note": "In run mode a digit at the start or after a space is matched against a number+unit regex, converted to milliseconds and used to advance the frame."
+ },
+ {
+  "repo": "rxjs",
+  "language": "en",
+  "question": "When checking whether two streams produce the same items in the same order, what happens to items from the faster stream while the slower one lags behind, and when is the verdict given?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/internal/operators/sequenceEqual.ts",
+    "primary": true,
+    "start_line": 84,
+    "end_line": 119
+   }
+  ],
+  "note": "Early items are buffered until the other side emits; false is emitted on a mismatch or surplus item, true when both complete with empty buffers."
+ },
+ {
+  "repo": "rxjs",
+  "language": "en",
+  "question": "If there is a cap on how many inner streams may run at the same time, where do the extra outer values wait and what triggers the next one to start?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "src/internal/operators/mergeInternals.ts",
+    "primary": true,
+    "start_line": 70,
+    "end_line": 129
+   }
+  ],
+  "note": "Values over the cap go into an array; when an inner stream completes, its finalizer decrements the active count and starts buffered values."
+ },
+ {
+  "repo": "cobra",
+  "language": "vi",
+  "question": "Khi hai tuỳ chọn dòng lệnh được khai báo là không được dùng chung mà người dùng lại truyền cả hai, chương trình phát hiện và báo lỗi như thế nào?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "flag_groups.go",
+    "primary": true,
+    "start_line": 188,
+    "end_line": 207
+   }
+  ],
+  "note": "For each exclusive group the set flags are collected and an error listing them is returned if more than one was set."
+ },
+ {
+  "repo": "cobra",
+  "language": "vi",
+  "question": "Trên Windows, nếu người dùng nhấp đúp vào file chạy từ trình quản lý tệp thay vì mở terminal thì chương trình phản ứng ra sao?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "command_win.go",
+    "primary": true,
+    "start_line": 30,
+    "end_line": 41
+   }
+  ],
+  "note": "It prints a help message, waits for a configured time or for Enter, then exits with code 1."
+ },
+ {
+  "repo": "cobra",
+  "language": "vi",
+  "question": "Khi người dùng gõ sai tên lệnh con, những tên gần giống để gợi ý lại được chọn theo tiêu chí nào?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "command.go",
+    "primary": true,
+    "start_line": 862,
+    "end_line": 881
+   }
+  ],
+  "note": "Available subcommands are suggested if within the edit-distance limit, if the typed text is a prefix, or if listed as an explicit suggestion."
+ },
+ {
+  "repo": "cobra",
+  "language": "vi",
+  "question": "Muốn trang hướng dẫn kiểu Unix sinh ra giống hệt nhau giữa các lần build thì ngày tháng ở phần đầu trang được lấy từ đâu, và có cách nào cố định nó không?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "doc/man_docs.go",
+    "primary": true,
+    "start_line": 118,
+    "end_line": 141
+   }
+  ],
+  "note": "The date comes from the header if given, else from the SOURCE_DATE_EPOCH environment variable, else the current time."
+ },
+ {
+  "repo": "cobra",
+  "language": "vi",
+  "question": "Trong script gợi ý cho shell fish, làm sao để một lần nhấn Tab không phải gọi chương trình nhiều lần để lấy cùng một kết quả?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "fish_completions.go",
+    "primary": true,
+    "start_line": 92,
+    "end_line": 117
+   }
+  ],
+  "note": "The first result is cached in a global shell variable, later calls reuse it, and it is erased after the completion run."
+ },
+ {
+  "repo": "cobra",
+  "language": "en",
+  "question": "For a program that has no real nested actions of its own, how does the library avoid leaving behind the automatically added entry that prints shell autocompletion scripts?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "completions.go",
+    "primary": true,
+    "start_line": 745,
+    "end_line": 796
+   }
+  ],
+  "note": "It checks for real subcommands and, if none exist, removes the default completion command unless it is actually being called or completed."
+ },
+ {
+  "repo": "cobra",
+  "language": "en",
+  "question": "If several levels of a CLI hierarchy each define a setup step that applies to all their descendants, which of those steps run before the chosen action and in what order?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "command.go",
+    "primary": true,
+    "start_line": 972,
+    "end_line": 998
+   }
+  ],
+  "note": "By default only the nearest one found walking up runs; with the traverse option enabled all run from the root down."
+ },
+ {
+  "repo": "cobra",
+  "language": "en",
+  "question": "When a program lists a fixed set of allowed positional values, some with a description attached, how is what the user typed checked against that list?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "args.go",
+    "primary": true,
+    "start_line": 49,
+    "end_line": 66
+   }
+  ],
+  "note": "Descriptions after a tab are stripped from the allowed values, then each supplied argument must be in the list or an error is returned."
+ },
+ {
+  "repo": "cobra",
+  "language": "en",
+  "question": "On bash, how are the explanations shown next to each suggestion lined up and shortened when the terminal is too narrow?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "bash_completionsV2.go",
+    "primary": true,
+    "start_line": 381,
+    "end_line": 425
+   }
+  ],
+  "note": "The width left from COLUMNS is computed, names are padded only if more than 8 characters remain, and long text is cut with an ellipsis."
+ },
+ {
+  "repo": "cobra",
+  "language": "en",
+  "question": "Which environment settings let a user switch off the extra hint messages displayed during tab completion, and does the one for all programs or the per-program one win?",
+  "answerable": true,
+  "evidence": [
+   {
+    "path": "active_help.go",
+    "primary": true,
+    "start_line": 42,
+    "end_line": 60
+   }
+  ],
+  "note": "The global COBRA_ACTIVE_HELP set to 0 always wins; otherwise the program-specific <PROGRAM>_ACTIVE_HELP value is used."
+ }
+]
