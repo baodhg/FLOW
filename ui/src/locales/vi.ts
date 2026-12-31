@@ -310,6 +310,7 @@ export const vi: Record<keyof typeof en, string> = {
   turnInterruptedWaitingForInput: "Đã ngắt, chờ lệnh mới",
   agentIsAsking: "Agent đang hỏi",
   countHookLinesAreBrokenOr: "{count} dòng hook lỗi hoặc không khớp phiên",
+  olderSessionHost: "Phiên do bản FLOW cũ mở: không chặn được lệnh đến trễ từ Desk đã bị thay. Phiên mở mới không có giới hạn này.",
   exitCodeCode: "Mã thoát {code}",
   changesNeedReview: "Cần review thay đổi",
   changesNeedReviewReason: "Cần review thay đổi\n{reason}",

@@ -139,6 +139,7 @@ impl HostPlace {
         let free = held
             .clients
             .iter()
+            .filter(|client| client.refuses_replaced_desk())
             .find(|client| held.has_room(client) && client.answers())
             .cloned();
         let client = match free {
@@ -369,6 +370,10 @@ impl Client {
 
     pub(crate) fn process(&self) -> u32 {
         self.process
+    }
+
+    pub(crate) fn refuses_replaced_desk(&self) -> bool {
+        self.number.is_some()
     }
 
     pub(crate) fn is_gone(&self) -> bool {

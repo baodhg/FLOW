@@ -158,6 +158,7 @@ export interface AgentSession {
   turn_error?: string | null;
   invalid_hook_lines?: number;
   has_started: boolean;
+  refuses_replaced_desk?: boolean;
   setup: WorktreeCommand | null;
   archive: WorktreeCommand | null;
   agent_session_id: string | null;

@@ -507,6 +507,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.turn_error` | chuỗi hoặc null | Lý do lượt vừa rồi dừng vì lỗi API, như máy ngủ giữa câu trả lời. Đây không phải câu hỏi, nên vẫn giao việc tiếp được |
 | `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng hook sai định dạng, thiếu mã Desk, không khớp phiên Desk đang quản lý, sai định dạng mã CLI, đến từ CLI khác họ, có trạng thái lạ hoặc có thời điểm trong tương lai hay cũ hơn trạng thái đã nhận của cùng phiên |
 | `AgentSessionInfo.has_started` | đúng hoặc sai | Tiến trình agent đã được mở; sai khi đang chờ setup hoặc setup không thành công |
+| `AgentSessionInfo.refuses_replaced_desk` | đúng hoặc sai | Tiến trình giữ phiên có chặn được yêu cầu trễ của một Desk đã bị thay không; sai với phiên do bản cũ giữ, xem [ADR-0028](../decisions/ADR-0028-session-host.md#tương-thích-giữa-các-bản) |
 | `AgentSessionInfo.setup` | `WorktreeCommandInfo` hoặc null | Lệnh setup của phiên |
 | `AgentSessionInfo.archive` | `WorktreeCommandInfo` hoặc null | Lần chạy archive gần nhất của phiên |
 | `WorktreeCommandInfo.terminal` | số nguyên | Mã terminal chạy lệnh, dùng để mở tab và để dừng |

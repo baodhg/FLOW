@@ -69,6 +69,7 @@ pub struct AgentSessionInfo {
     pub turn_error: Option<String>,
     pub invalid_hook_lines: usize,
     pub has_started: bool,
+    pub refuses_replaced_desk: bool,
     pub setup: Option<WorktreeCommandInfo>,
     pub archive: Option<WorktreeCommandInfo>,
     pub agent_session_id: Option<String>,
@@ -1060,6 +1061,10 @@ impl RunningAgent {
                 .map(str::to_owned),
             invalid_hook_lines: hooks.invalid_lines,
             has_started: self.terminal.is_some(),
+            refuses_replaced_desk: self
+                .terminal
+                .as_ref()
+                .is_none_or(Terminal::refuses_replaced_desk),
             setup: self.setup.as_ref().map(WorktreeCommand::info),
             archive: self.archive.as_ref().map(WorktreeCommand::info),
             agent_session_id: self.last_live_id.clone(),

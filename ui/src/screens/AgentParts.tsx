@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ButtonHTMLAttributes } from "react";
-import { isCloudProvider, isModelInUse, providerLabel, runningTime, sessionModel, sessionModelTip } from "../agentText";
+import { sessionHostLimit, isCloudProvider, isModelInUse, providerLabel, runningTime, sessionModel, sessionModelTip } from "../agentText";
 import { hasMoved, trailText } from "../branchTrail";
 import type { AgentFamily, BranchStatus } from "../core";
 import { count, exactTime, shortAge } from "../format";
@@ -33,7 +33,7 @@ export const AgentFace = ({ session }: { session: ShownAgent }) => (
 );
 
 export function agentTip(session: ShownAgent): string {
-  return [STATES[session.state].name, sessionModelTip(session), session.question, session.turn_error, session.source_reason, session.invalid_hook_lines ? t("countHookLinesAreBrokenOr", { count: session.invalid_hook_lines }) : undefined, session.state === "failed" && (session.error ?? t("exitCodeCode", { code: session.exit_code! })), providerLabel(session.provider)].filter(Boolean).join("\n");
+  return [STATES[session.state].name, sessionModelTip(session), session.question, session.turn_error, session.source_reason, sessionHostLimit(session), session.invalid_hook_lines ? t("countHookLinesAreBrokenOr", { count: session.invalid_hook_lines }) : undefined, session.state === "failed" && (session.error ?? t("exitCodeCode", { code: session.exit_code! })), providerLabel(session.provider)].filter(Boolean).join("\n");
 }
 
 export function ProviderMark({ provider }: { provider: string }) {

@@ -362,7 +362,7 @@ Bản A mở phiên, bản B nhận lại, rồi A nhận lại và đóng. Cả
 | `e213a713` | 1 | Desk sau có thể phải đợi lượt đọc của Desk cũ |
 | `c4f3efff`, cùng mã với `0b845825` | 1 | |
 
-Bản 0.2.0 chưa có tiến trình giữ phiên nên không có phiên để nhận lại. Tiến trình giữ phiên không cấp số lượt giữ thì không chặn được yêu cầu trễ của Desk cũ. Chưa có giao thức phiên bản 2 thật để thử. `mọi_tin_của_phiên_bản_1_phải_đọc_được_mãi` trong [định dạng tin](../../terminal/src/wire.rs), `mọi_yêu_cầu_mang_số_lượt_giữ_và_bản_cũ_không_cấp_số_thì_không_gửi` trong [phía Desk](../../terminal/src/client.rs) và bài kiểm từ chối phiên bản lạ trong [bài thử tiến trình giữ phiên](../../terminal/tests/host.rs) chạy trong CI.
+Bản 0.2.0 chưa có tiến trình giữ phiên nên không có phiên để nhận lại. Tiến trình giữ phiên không cấp số lượt giữ thì không chặn được yêu cầu trễ của Desk cũ; [ADR-0028](../decisions/ADR-0028-session-host.md#tương-thích-giữa-các-bản) có bảng khả năng từng bản. Ngày 2026-12-31 thử lại Desk hiện tại với tiến trình dựng từ `d5910c4f`, `e97cba50` và `e213a713`: cả ba giữ nguyên phiên và gõ được; hai bản đầu nhận yêu cầu trễ và được ghi đúng là không chặn, bản thứ ba từ chối. Test cố định dùng một cổng trung chuyển bỏ số lượt giữ thay cho binary cũ. Chưa có giao thức phiên bản 2 thật để thử. `mọi_tin_của_phiên_bản_1_phải_đọc_được_mãi` trong [định dạng tin](../../terminal/src/wire.rs), `mọi_yêu_cầu_mang_số_lượt_giữ_và_bản_cũ_không_cấp_số_thì_không_gửi` trong [phía Desk](../../terminal/src/client.rs) và bài kiểm từ chối phiên bản lạ trong [bài thử tiến trình giữ phiên](../../terminal/tests/host.rs) chạy trong CI.
 
 ### Chưa rõ và chưa thử
 

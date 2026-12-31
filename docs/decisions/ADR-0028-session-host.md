@@ -41,6 +41,28 @@ Người dùng chọn hướng này và duyệt hai điểm đầu ngày 2026-12
 - Sinh tiến trình con bằng `setsid`: không cần bản sao app, nhưng quyền đọc thư mục đổi giữa chừng khi Desk thoát.
 - Một tên socket chung: phải xử lý tranh chấp khi hai bên cùng thay tên đó. Tài liệu của Orca ghi nhiều lỗi thuộc loại này.
 
+### Tương thích giữa các bản
+
+Người dùng chốt ngày 2026-12-31: phiên do bản cũ giữ vẫn được nối lại và điều khiển, và FLOW nói rõ khả năng nào thiếu.
+
+Số phiên bản giao thức chỉ cho biết hai bên đọc được tin của nhau. Khả năng là chuyện khác, và được nhận ra từ chính câu trả lời khi nhận quyền giữ: có trường của khả năng đó thì có, thiếu thì coi là không có. Không suy khả năng từ số phiên bản, ngày dựng hay tên bản.
+
+"Chặn yêu cầu trễ" nghĩa là: Desk đã bị thay thì không gõ, dừng hay đóng được phiên nữa, kể cả bằng kết nối mở sau khi bị thay. Muốn có, cả hai bên phải biết số lượt giữ: tiến trình giữ phiên cấp số, Desk gửi kèm số.
+
+| Tiến trình giữ phiên | Desk vừa bị thay | Nối lại, điều khiển | Yêu cầu trễ |
+|---|---|---|---|
+| Có cấp số (từ `e213a713`) | Có gửi số | Có | Bị chặn trên mọi kết nối |
+| Có cấp số | Không gửi số (`d5910c4f`, `e97cba50`) | Có | Chỉ chặn kết nối mở trước khi bị thay |
+| Không cấp số (`d5910c4f`, `e97cba50`) | Bản nào cũng vậy | Có | Chỉ chặn kết nối mở trước khi bị thay |
+| Khác số phiên bản giao thức | Bản nào cũng vậy | Không | Desk không gửi gì; phiên chạy tiếp và Desk báo hai số phiên bản |
+
+Bản 0.2.0 không có tiến trình giữ phiên. Hai bản không cấp số chỉ là bản dựng ngày 2026-12-29 và 2026-12-30, chưa phát hành.
+
+- Phiên do tiến trình không cấp số giữ có `refuses_replaced_desk` là sai, và chi tiết phiên agent nói rõ giới hạn này. Terminal thường không có dòng này.
+- Trường hợp Desk cũ không gửi số thì Desk mới không nhận ra được, vì tiến trình giữ phiên không biết trước kết nối nào là của ai. Đây là giới hạn đã biết của hai bản trên.
+- Không tự chuyển, dừng hay mở lại phiên để nâng khả năng, vì việc đó làm mất việc agent đang làm. Phiên mới luôn mở trong tiến trình có cấp số, kể cả khi tiến trình cũ còn chỗ. Tiến trình cũ tự thoát khi hết phiên và không còn Desk nối vào.
+- Khả năng mới sau này thêm một trường tùy chọn vào câu trả lời, một dòng vào bảng này và một test với bản thiếu trường. Đổi nghĩa tin cũ thì tăng số phiên bản.
+
 ## Hệ quả
 
 - Agent có thể dùng hạn mức khi không còn cửa sổ Desk nào.
