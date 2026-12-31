@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::door::Door;
-use crate::outbox::{Outbox, PageId, heartbeat};
+use crate::outbox::{Frames, Outbox, PageId, heartbeat};
 use crate::request::{Refusal, Request};
 
 const HEARTBEAT: Duration = Duration::from_secs(1);
@@ -22,6 +22,7 @@ const SLICE: usize = 64 * 1024;
 const COMMAND_HEADER: &str = "x-flow-command";
 const CALL_HEADER: &str = "x-flow-call";
 const PAGE_HEADER: &str = "x-flow-page";
+const NEW_PAGE: &str = "new";
 
 pub trait Core: Send + Sync + 'static {
     fn call(&self, page: PageId, command: String, input: Value, call: u32);
@@ -78,13 +79,13 @@ impl<C: Core> Server<C> {
                 }
             };
             if (request.method.as_str(), request.path.as_str()) == ("POST", "/api/stream") {
-                match self.admit(&request) {
-                    Ok(()) => return self.stream(connection),
+                match self.seat(&request) {
+                    Ok((page, frames)) => self.stream(connection, page, frames),
                     Err(refusal) => {
                         let _ = self.reply(&mut connection, refusal.status(), "text/plain", b"");
-                        return;
                     }
                 }
+                return;
             }
             let sent = match self.answer(&request) {
                 Ok((kind, body)) => self.reply(&mut connection, "200 OK", kind, &body),
@@ -100,6 +101,19 @@ impl<C: Core> Server<C> {
         self.door.admit_host(request)?;
         self.door.admit_origin(request)?;
         self.door.admit_session(request)
+    }
+
+    fn seat(&self, request: &Request) -> Result<(PageId, Frames), Refusal> {
+        self.admit(request)?;
+        let claim = request.header(PAGE_HEADER).ok_or(Refusal::Malformed)?;
+        let _handover = self.outbox.handover();
+        let seated = if claim == NEW_PAGE {
+            self.outbox.open()
+        } else {
+            self.outbox.reopen(claim).ok_or(Refusal::Replaced)?
+        };
+        self.core.page_opened();
+        Ok(seated)
     }
 
     fn answer(&self, request: &Request) -> Result<(&'static str, Vec<u8>), Refusal> {
@@ -132,10 +146,10 @@ impl<C: Core> Server<C> {
             ("POST", "/api/return") => {
                 self.admit(request)?;
                 let name = request.header(PAGE_HEADER).ok_or(Refusal::Malformed)?;
-                match self.outbox.holder() {
-                    Some(page) if page.to_string() != name => Err(Refusal::Replaced),
-                    _ => Ok(("text/plain", Vec::new())),
+                if !self.outbox.admits(name) {
+                    return Err(Refusal::Replaced);
                 }
+                Ok(("text/plain", Vec::new()))
             }
             ("GET", path) => self.file(path),
             _ => Err(Refusal::Missing),
@@ -167,13 +181,7 @@ impl<C: Core> Server<C> {
         Ok((kind, body))
     }
 
-    fn stream(&self, mut connection: TcpStream) {
-        let (page, frames) = {
-            let _handover = self.outbox.handover();
-            let opened = self.outbox.open();
-            self.core.page_opened();
-            opened
-        };
+    fn stream(&self, mut connection: TcpStream, page: PageId, frames: Frames) {
         let head = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\nX-Flow-Page: {page}\r\nX-Flow-Channels: {}\r\n{}\r\n",
             page.first_channel(),
@@ -204,7 +212,7 @@ impl<C: Core> Server<C> {
         drop(connection);
         thread::sleep(self.patience);
         let _handover = self.outbox.handover();
-        if self.outbox.is_unread_since(page) {
+        if self.outbox.give_up(page) {
             self.core.page_left();
         }
     }

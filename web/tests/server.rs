@@ -136,27 +136,31 @@ impl Web {
     }
 
     fn page(&self) -> Page {
-        let origin = self.origin();
-        let mut connection = self.connect();
-        let headers = self.headers(&origin);
-        send(&mut connection, "POST /api/stream", &headers, "");
-        let mut head = Vec::new();
-        while !head.ends_with(b"\r\n\r\n") {
-            let mut byte = [0];
-            connection.read_exact(&mut byte).unwrap();
-            head.push(byte[0]);
+        self.arrive("new").unwrap()
+    }
+
+    fn arrive(&self, claim: &str) -> Result<Page, String> {
+        arrive(&self.address, claim)
+    }
+
+    fn may_return(&self, page: &str) -> bool {
+        let answer = self.ask_as(page, "POST /api/return", "", "");
+        answer.starts_with("HTTP/1.1 200")
+    }
+
+    fn wait_until_unheld(&self) {
+        let deadline = Instant::now() + LIMIT;
+        while self.outbox.holder().is_some() {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(10));
         }
-        let head = String::from_utf8(head).unwrap();
-        assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-        let header = |name: &str| {
-            let line = head.lines().find_map(|line| line.strip_prefix(name));
-            line.unwrap().to_owned()
-        };
-        Page {
-            stream: connection,
-            name: header("X-Flow-Page: "),
-            first_channel: header("X-Flow-Channels: ").parse().unwrap(),
-        }
+    }
+
+    fn is_served(&self, page: &mut Page) {
+        let answer = self.ask_as(&page.name, "POST /api/invoke", "echo", "{}");
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        assert_eq!(self.next(), "7 echo {}");
+        while frame(&mut page.stream) != (2, 7, 0, b"{}".to_vec()) {}
     }
 
     fn ask_as(&self, page: &str, target: &str, command: &str, body: &str) -> String {
@@ -170,6 +174,39 @@ impl Web {
     fn next(&self) -> String {
         self.seen.recv_timeout(LIMIT).unwrap()
     }
+}
+
+#[cfg(test)]
+fn arrive(address: &str, claim: &str) -> Result<Page, String> {
+    let origin = format!("http://{address}");
+    let mut connection = TcpStream::connect(address).unwrap();
+    connection.set_read_timeout(Some(LIMIT)).unwrap();
+    let headers = [
+        ("Host", address),
+        ("Origin", origin.as_str()),
+        ("X-Flow-Session", SESSION),
+        ("X-Flow-Page", claim),
+    ];
+    send(&mut connection, "POST /api/stream", &headers, "");
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        let mut byte = [0];
+        connection.read_exact(&mut byte).unwrap();
+        head.push(byte[0]);
+    }
+    let head = String::from_utf8(head).unwrap();
+    if !head.starts_with("HTTP/1.1 200") {
+        return Err(head[9..12].to_owned());
+    }
+    let header = |name: &str| {
+        let line = head.lines().find_map(|line| line.strip_prefix(name));
+        line.unwrap().to_owned()
+    };
+    Ok(Page {
+        stream: connection,
+        name: header("X-Flow-Page: "),
+        first_channel: header("X-Flow-Channels: ").parse().unwrap(),
+    })
 }
 
 #[cfg(test)]
@@ -239,20 +276,93 @@ fn trang_đã_bị_thay_không_chạy_được_lệnh_dù_còn_mã_phiên() {
 }
 
 #[test]
-fn trang_mất_luồng_chỉ_được_quay_lại_khi_chưa_có_trang_khác_giữ_chỗ() {
+fn được_phép_quay_lại_rồi_mà_trang_khác_vào_trước_thì_vẫn_phải_nhường() {
     let web = Web::open(LIMIT);
-    let may_return = |name: &str| web.ask_as(name, "POST /api/return", "", "");
     let old = web.page();
-    assert!(may_return(&old.name).starts_with("HTTP/1.1 200"));
+    assert_eq!(web.next(), "opened");
+    let name = old.name.clone();
+    drop(old);
+    web.wait_until_unheld();
+    assert!(web.may_return(&name));
+    let mut new = web.page();
+    assert_eq!(web.next(), "opened");
+    assert_eq!(web.arrive(&name).err().as_deref(), Some("409"));
+    assert!(web.seen.try_recv().is_err());
+    web.is_served(&mut new);
+    assert_eq!(web.arrive("unseated").err().as_deref(), Some("409"));
+    let mut taken = web.page();
+    assert_eq!(web.next(), "opened");
+    while frame(&mut new.stream).3 != br#"{"type":"replaced"}"# {}
+    web.is_served(&mut taken);
+}
+
+#[test]
+fn trang_mất_luồng_tự_quay_lại_được_khi_không_ai_giữ_chỗ() {
+    let web = Web::open(LIMIT);
+    let old = web.page();
+    assert_eq!(web.next(), "opened");
+    let mut back = web.arrive(&old.name).unwrap();
+    assert_eq!(web.next(), "opened");
+    assert_ne!(back.name, old.name);
+    web.is_served(&mut back);
+    let name = back.name.clone();
+    drop(back);
+    web.wait_until_unheld();
+    let mut again = web.arrive(&name).unwrap();
+    assert_eq!(web.next(), "opened");
+    web.is_served(&mut again);
+}
+
+#[test]
+fn trang_cũ_không_chen_vào_lúc_trang_mới_đang_tải_lại() {
+    let web = Web::open(Duration::from_millis(1500));
+    let old = web.page();
     let new = web.page();
-    assert!(may_return(&old.name).starts_with("HTTP/1.1 409"));
-    assert!(may_return(&new.name).starts_with("HTTP/1.1 200"));
+    assert_eq!([web.next(), web.next()], ["opened", "opened"]);
+    let name = new.name.clone();
     drop(new);
-    let deadline = Instant::now() + LIMIT;
-    while !may_return(&old.name).starts_with("HTTP/1.1 200") {
-        assert!(Instant::now() < deadline);
-        thread::sleep(Duration::from_millis(20));
-    }
+    web.wait_until_unheld();
+    assert!(!web.may_return(&old.name));
+    assert!(web.arrive(&old.name).is_err());
+    let back = web.arrive(&name).unwrap();
+    assert_eq!(web.next(), "opened");
+    drop(back);
+    assert_eq!(web.next(), "left");
+    assert!(web.may_return(&old.name));
+    assert!(web.arrive(&old.name).is_ok());
+}
+
+#[test]
+fn lõi_chạy_lại_thì_nhiều_trang_cùng_tự_quay_lại_chỉ_một_trang_được_chỗ() {
+    let before = Web::open(LIMIT);
+    let names = [before.page().name, before.page().name];
+    let web = Web::open(LIMIT);
+    assert!(names.iter().all(|name| web.may_return(name)));
+    let address = web.address.as_str();
+    let arrived: Vec<_> = thread::scope(|scope| {
+        let pending: Vec<_> = names
+            .iter()
+            .map(|name| scope.spawn(|| arrive(address, name)))
+            .collect();
+        pending
+            .into_iter()
+            .map(|page| page.join().unwrap())
+            .collect()
+    });
+    assert_eq!(arrived.iter().filter(|page| page.is_ok()).count(), 1);
+    assert_eq!(web.next(), "opened");
+    assert!(web.seen.try_recv().is_err());
+    let mut kept = arrived.into_iter().find_map(Result::ok).unwrap();
+    web.is_served(&mut kept);
+}
+
+#[test]
+fn nối_luồng_mà_không_nói_là_trang_mới_hay_quay_lại_thì_bị_từ_chối() {
+    let web = Web::open(LIMIT);
+    let origin = web.origin();
+    let answer = web.ask("POST /api/stream", &web.headers(&origin), "");
+    assert!(answer.starts_with("HTTP/1.1 400"), "{answer}");
+    assert!(web.seen.try_recv().is_err());
 }
 
 #[test]

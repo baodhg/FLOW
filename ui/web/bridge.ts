@@ -10,6 +10,8 @@ type Call = { resolve: (value: unknown) => void; reject: (reason: unknown) => vo
 const RETRY = 300;
 const MOST_CHANNELS = 65536;
 const REPLACED = 409;
+const NEW_PAGE = "new";
+const UNSEATED = "unseated";
 const text = new TextDecoder();
 const calls = new Map<number, Call>();
 const channels = new Map<number, (index: number, message: unknown) => void>();
@@ -32,6 +34,8 @@ class Channel<Message> {
   }
 }
 
+const [kept = "", claim = NEW_PAGE] = window.name.split(" ");
+window.name = kept;
 const session = enter();
 const connected = session.then(connect);
 connected.catch(() => undefined);
@@ -74,7 +78,14 @@ async function post(path: string, body: string, headers: Record<string, string> 
 }
 
 async function connect(): Promise<Place> {
-  const stream = await post("/api/stream", "");
+  const stream = await post("/api/stream", "", { "X-Flow-Page": claim }).catch((error) => {
+    void comeBack(claim === NEW_PAGE ? UNSEATED : claim);
+    throw error;
+  });
+  if (stream.status === REPLACED) {
+    leave();
+    throw new Error("FLOW is open in another window.");
+  }
   if (!stream.ok || !stream.body) {
     say("This page is not signed in. Press Enter in the terminal running npm run web to open a new one.");
     throw new Error("the page has no session");
@@ -91,7 +102,10 @@ async function follow(stream: ReadableStreamDefaultReader<Uint8Array>, page: str
   } catch (error) {
     console.warn("FLOW stopped answering", error);
   }
-  if (isReplaced) return;
+  if (!isReplaced) await comeBack(page);
+}
+
+async function comeBack(page: string): Promise<void> {
   say("The connection to FLOW ended. The page reloads when FLOW answers.");
   let status = await askToReturn(page);
   while (status === undefined) {
@@ -99,10 +113,15 @@ async function follow(stream: ReadableStreamDefaultReader<Uint8Array>, page: str
     status = await askToReturn(page);
   }
   if (status === REPLACED) return leave();
-  location.reload();
+  reloadAs(page);
 }
 
 const askToReturn = (page: string) => post("/api/return", "", { "X-Flow-Page": page }).then((answer) => answer.status, () => undefined);
+
+function reloadAs(page: string): void {
+  window.name = `${window.name.split(" ")[0]} ${page}`;
+  location.reload();
+}
 
 function leave(): void {
   isReplaced = true;
@@ -120,7 +139,7 @@ function receive({ kind, id, index, payload }: Frame): void {
 }
 
 function obey(event: PageEvent): void {
-  if (event.type === "reload") location.reload();
+  if (event.type === "reload") reloadAs(place?.page ?? UNSEATED);
   if (event.type === "style") refreshStyle();
   if (event.type === "problem") say(event.text);
   if (event.type === "replaced") leave();
