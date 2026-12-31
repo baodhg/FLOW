@@ -19,6 +19,7 @@ let lastCall = 0;
 let lastChannel = 0;
 let place: Place | undefined;
 let isReplaced = false;
+let isLost = false;
 
 class Channel<Message> {
   readonly id = nextChannel();
@@ -42,16 +43,30 @@ connected.catch(() => undefined);
 
 async function invoke(command: string, input: object = {}): Promise<unknown> {
   const { page } = await connected;
+  if (isLost) throw new Error("This page is not connected to FLOW, so the command was not sent.");
+  const body = JSON.stringify(input);
   lastCall += 1;
   const call = lastCall;
   const answer = new Promise<unknown>((resolve, reject) => calls.set(call, { resolve, reject }));
-  const sent = await post("/api/invoke", JSON.stringify(input), { "X-Flow-Page": page, "X-Flow-Command": command, "X-Flow-Call": String(call) });
-  if (!sent.ok) {
-    calls.delete(call);
-    if (sent.status === REPLACED) throw new Error("FLOW no longer takes commands from this page.");
-    throw new Error(`The page was refused: ${sent.status}`);
-  }
+  void post("/api/invoke", body, { "X-Flow-Page": page, "X-Flow-Command": command, "X-Flow-Call": String(call) }).then(
+    ({ ok, status }) => ok || take(call)?.reject(refusal(status)),
+    () => take(call)?.reject(unanswered()),
+  );
   return answer;
+}
+
+const refusal = (status: number) => new Error(status === REPLACED ? "FLOW no longer takes commands from this page." : `The page was refused: ${status}`);
+const unanswered = () => new Error("FLOW lost the connection before the answer came. The command may have run; check the current state before you repeat it.");
+
+function take(call: number): Call | undefined {
+  const waiting = calls.get(call);
+  calls.delete(call);
+  return waiting;
+}
+
+function loseConnection(): void {
+  isLost = true;
+  for (const call of [...calls.keys()]) take(call)?.reject(unanswered());
 }
 
 window.__TAURI__ = { core: { invoke, Channel } };
@@ -106,6 +121,7 @@ async function follow(stream: ReadableStreamDefaultReader<Uint8Array>, page: str
 }
 
 async function comeBack(page: string): Promise<void> {
+  loseConnection();
   say("The connection to FLOW ended. The page reloads when FLOW answers.");
   let status = await askToReturn(page);
   while (status === undefined) {
@@ -125,6 +141,7 @@ function reloadAs(page: string): void {
 
 function leave(): void {
   isReplaced = true;
+  loseConnection();
   say("FLOW is open in another window.", { label: "Use FLOW here", run: () => location.reload() });
 }
 
@@ -132,8 +149,7 @@ function receive({ kind, id, index, payload }: Frame): void {
   const message = kind === KIND.channelBytes || kind === KIND.answerBytes ? payload.buffer : JSON.parse(text.decode(payload));
   if (kind === KIND.page) return obey(message);
   if (kind === KIND.channelJson || kind === KIND.channelBytes) return channels.get(id % MOST_CHANNELS)?.(index, message);
-  const call = calls.get(id);
-  calls.delete(id);
+  const call = take(id);
   if (kind === KIND.failure) call?.reject(message);
   else call?.resolve(message);
 }
