@@ -707,6 +707,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/README.md` | Mục lục và cách đọc |
 | `docs/product/overview.md` | FLOW là gì, phạm vi |
 | `docs/product/roadmap.md` | Các mốc và cổng đo |
+| `docs/product/release.md` | Phạm vi phát hành, danh sách kiểm tra và điều còn mở |
 | `docs/product/contributors.md` | Kế hoạch thu hút người đóng góp |
 | `docs/product/design.md` | Bố cục, thao tác, màu, chữ, chuyển động |
 | `docs/product/agent-workbench-acceptance.md` | Nguồn tham khảo, ảnh và cách nghiệm thu bản thử tạo phiên/giao việc |

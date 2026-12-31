@@ -103,7 +103,13 @@ FLOW hiện đúng tên nhà cung cấp bạn ghi và không kiểm chứng đư
 
 ## Bắt đầu nhanh
 
-Cần Git và Rust 1.100 trở lên. FLOW phát triển trên macOS, phần dòng lệnh được kiểm thêm trên Ubuntu. Chưa thử trên Windows.
+Cần Git và Rust 1.100 trở lên. FLOW phát triển trên macOS, phần dòng lệnh được kiểm thêm trên Ubuntu.
+
+| Nền tảng | Desk | Dòng lệnh |
+|---|---|---|
+| macOS trên Apple silicon | Hỗ trợ, đã thử trên macOS 27.3 | Hỗ trợ |
+| Ubuntu | Chưa thử | Hỗ trợ, CI kiểm |
+| Mac Intel, Windows | Chưa thử | Chưa thử |
 
 ```sh
 git clone https://github.com/baodhg/FLOW.git
@@ -126,7 +132,9 @@ cargo install tauri-cli --version 2.13.0 --locked
 cd desk && cargo tauri build -- --locked
 ```
 
-Gói nằm ở `target/release/bundle/macos/FLOW.app`.
+Gói nằm ở `target/release/bundle/macos/FLOW.app`. Gói chưa được ký bằng Developer ID, nên chỉ dùng trên máy Mac đã dựng ra nó.
+
+Muốn cập nhật hoặc quay về bản cũ thì chuyển sang phiên bản cần dùng rồi dựng lại. Agent và terminal đang chạy được giữ qua các bản có tiến trình giữ phiên. Bản 0.2.0 chưa có, nên hãy kết thúc các phiên trước khi chuyển từ hoặc về 0.2.0.
 
 ### Dùng dòng lệnh
 
@@ -309,8 +317,8 @@ FLOW Harness là phần tuỳ chọn. Có nó thì ngữ cảnh kèm luật, pla
 
 | Phép đo | Kết quả | Điều kiện |
 |---|---|---|
-| Dung lượng Desk | 14,4 MiB | Gói ứng dụng release dựng từ `8aafb84`, đã bỏ bảng ký hiệu, ngày 2026-12-26 |
-| Từ lúc mở tới khi Desk dùng được | Trung vị 366 ms trong chín lần mở | Cùng bản dựng, macOS 27.3, cắm điện, Docker Desktop và Orca đang mở, repo thử gồm bốn tệp. Lần mở đầu ngay sau khi dựng chậm hơn |
+| Dung lượng Desk | 19,6 MiB | Gói ứng dụng release dựng từ `45a04692`, đã bỏ bảng ký hiệu, ngày 2026-12-31 |
+| Từ lúc mở tới khi Desk dùng được | Trung vị 366 ms trong chín lần mở | Bản dựng `8aafb84`, ngày 2026-12-26, macOS 27.3, cắm điện, Docker Desktop và Orca đang mở, repo thử gồm bốn tệp. Lần mở đầu ngay sau khi dựng chậm hơn |
 | Câu `ask` trả lời đúng | 51/60 | Bản `7ec47e2`, Qwen3.6 35B-A3B UD-IQ4_XS, cấu hình mặc định, ngày 2026-12-26 |
 | Trích dẫn khớp nguyên văn | 116/116 | Cùng lượt đo trên |
 

@@ -29,4 +29,6 @@ Lõi, CLI và Desk dựng từ cùng commit. Khai số ở nhiều nơi khiến 
 
 ## Hệ quả
 
+Ngày 2026-12-31, người dùng chốt các bản tiếp theo vẫn chỉ có mã nguồn, hỗ trợ Desk trên macOS Apple silicon và `flow-local` trên macOS, Ubuntu. Danh sách phải kiểm trước khi phát hành, kết quả diễn tập và điều còn mở ở [Phát hành](../product/release.md).
+
 Chưa có tài khoản Apple Developer nên chưa làm quy trình tự động ký Developer ID và notarize. Khi có tài khoản, bổ sung bước ký, notarize và kiểm bằng `codesign` và `stapler` trước khi phát hành gói cài. Trước đó, người dùng có thể tự dựng từ mã nguồn. Việc cài ngay trong Desk vẫn là đề xuất ở REQ-044.

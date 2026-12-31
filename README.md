@@ -103,7 +103,13 @@ FLOW shows the provider you write here and cannot verify it. Agent logos belong 
 
 ## Quick start
 
-You need Git and Rust 1.100 or later. FLOW is developed on macOS and the command line is also tested on Ubuntu. Windows is untested.
+You need Git and Rust 1.100 or later. FLOW is developed on macOS and the command line is also tested on Ubuntu.
+
+| Platform | Desk | Command line |
+|---|---|---|
+| macOS on Apple silicon | Supported, tested on macOS 27.3 | Supported |
+| Ubuntu | Untested | Supported, tested by CI |
+| Intel Mac, Windows | Untested | Untested |
 
 ```sh
 git clone https://github.com/baodhg/FLOW.git
@@ -126,7 +132,9 @@ cargo install tauri-cli --version 2.13.0 --locked
 cd desk && cargo tauri build -- --locked
 ```
 
-The bundle is written to `target/release/bundle/macos/FLOW.app`.
+The bundle is written to `target/release/bundle/macos/FLOW.app`. It is not signed with a Developer ID, so use it on the Mac that built it.
+
+To update or go back, check out the version you want and build again. Running agents and terminals carry over between builds that have the session host. Version 0.2.0 does not have it, so finish your sessions before you move from or to 0.2.0.
 
 ### Use the command line
 
@@ -309,8 +317,8 @@ Measured on one machine, not across platforms: an Apple M6 with 32 GB of memory.
 
 | Measurement | Result | Conditions |
 |---|---|---|
-| Desk size | 14.4 MiB | Release app bundle of `8aafb84` with symbols stripped, 2026-12-26 |
-| Time until Desk is usable | 366 ms median of nine launches | Same build, macOS 27.3, on power, Docker Desktop and Orca open, a four-file test repository. The first launch after building was slower |
+| Desk size | 19.6 MiB | Release app bundle of `45a04692` with symbols stripped, 2026-12-31 |
+| Time until Desk is usable | 366 ms median of nine launches | Build `8aafb84`, 2026-12-26, macOS 27.3, on power, Docker Desktop and Orca open, a four-file test repository. The first launch after building was slower |
 | Correct answers from `ask` | 51/60 | Build `7ec47e2`, Qwen3.6 35B-A3B UD-IQ4_XS, default settings, 2026-12-26 |
 | Citations matching the source text | 116/116 | Same run as above |
 
