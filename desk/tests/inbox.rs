@@ -74,6 +74,7 @@ fn session(id: u64, worktree: &str, state: &str) -> AgentSessionInfo {
         recovery: None,
         source_error: None,
         question: None,
+        turn_error: None,
         invalid_hook_lines: 0,
         has_started: true,
         setup: None,

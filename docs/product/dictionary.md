@@ -504,6 +504,7 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AgentSessionInfo.source_reason` | `no_hook`, `hook_unreadable` hoặc null | Mã lý do trạng thái được đoán; null khi hook báo |
 | `AgentSessionInfo.source_error` | chuỗi tiếng Anh hoặc null | Nguyên nhân không đọc được tệp trạng thái |
 | `AgentSessionInfo.question` | chuỗi hoặc null | Câu hỏi cần người dùng trả lời |
+| `AgentSessionInfo.turn_error` | chuỗi hoặc null | Lý do lượt vừa rồi dừng vì lỗi API, như máy ngủ giữa câu trả lời. Đây không phải câu hỏi, nên vẫn giao việc tiếp được |
 | `AgentSessionInfo.invalid_hook_lines` | số nguyên | Số dòng hook sai định dạng, thiếu mã Desk, không khớp phiên Desk đang quản lý, sai định dạng mã CLI, đến từ CLI khác họ, có trạng thái lạ hoặc có thời điểm trong tương lai hay cũ hơn trạng thái đã nhận của cùng phiên |
 | `AgentSessionInfo.has_started` | đúng hoặc sai | Tiến trình agent đã được mở; sai khi đang chờ setup hoặc setup không thành công |
 | `AgentSessionInfo.setup` | `WorktreeCommandInfo` hoặc null | Lệnh setup của phiên |
@@ -518,8 +519,8 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 |---|---|---|
 | `HookEvent.session_id` | chuỗi tuỳ chọn | UUID phiên do CLI gửi trên stdin. Thiếu trường này vẫn nhận trạng thái. Không rõ họ CLI thì không ghi mã. Mã sai được thay bằng `[redacted]` khi ghi và bị đếm khi đọc, còn trạng thái vẫn được nhận |
 | `HookEvent.session` | chuỗi | Mã phiên Desk truyền cho hook, dạng `<họ CLI>:<mã tiến trình Desk>-<số thứ tự>`; họ là `unknown` khi Desk không nhận ra chương trình |
-| `HookEvent.event` | chuỗi | Một trong `working`, `tool_progress`, `waiting`, `done`, `interrupted`. Chỉ `waiting` có thể kèm câu hỏi |
-| `HookEvent.question` | chuỗi hoặc null | Câu hỏi của agent nếu sự kiện có câu hỏi |
+| `HookEvent.event` | chuỗi | Một trong `working`, `tool_progress`, `waiting`, `turn_failed`, `done`, `interrupted`. `waiting` có thể kèm câu hỏi, `turn_failed` kèm lý do lượt dừng |
+| `HookEvent.question` | chuỗi hoặc null | Câu hỏi của agent, hoặc lý do lượt dừng khi `event` là `turn_failed` |
 | `HookEvent.at_ms` | số nguyên | Thời điểm hook ghi bản ghi, mili giây Unix |
 | `HookStatus.agent` | `claude` hoặc `codex` | Agent có cấu hình hook |
 | `HookStatus.status` | `installed`, `missing` hoặc `error` | Trạng thái đọc từ tệp cấu hình agent |

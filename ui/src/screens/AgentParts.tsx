@@ -33,7 +33,7 @@ export const AgentFace = ({ session }: { session: ShownAgent }) => (
 );
 
 export function agentTip(session: ShownAgent): string {
-  return [STATES[session.state].name, sessionModelTip(session), session.question, session.source_reason, session.invalid_hook_lines ? t("countHookLinesAreBrokenOr", { count: session.invalid_hook_lines }) : undefined, session.state === "failed" && (session.error ?? t("exitCodeCode", { code: session.exit_code! })), providerLabel(session.provider)].filter(Boolean).join("\n");
+  return [STATES[session.state].name, sessionModelTip(session), session.question, session.turn_error, session.source_reason, session.invalid_hook_lines ? t("countHookLinesAreBrokenOr", { count: session.invalid_hook_lines }) : undefined, session.state === "failed" && (session.error ?? t("exitCodeCode", { code: session.exit_code! })), providerLabel(session.provider)].filter(Boolean).join("\n");
 }
 
 export function ProviderMark({ provider }: { provider: string }) {

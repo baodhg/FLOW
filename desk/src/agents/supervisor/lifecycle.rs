@@ -45,7 +45,9 @@ impl AgentHealth {
             .map(Duration::from_millis);
         let status = match update.map(|event| &event.activity) {
             _ if output.is_some_and(|o| o.closed) => HealthStatus::OutputClosed,
-            Some(Activity::Waiting { .. }) => HealthStatus::WaitingForInput,
+            Some(Activity::Waiting { .. } | Activity::TurnFailed { .. }) => {
+                HealthStatus::WaitingForInput
+            }
             Some(Activity::Done | Activity::Interrupted) => HealthStatus::TurnDone,
             Some(Activity::Working | Activity::ToolProgress { .. })
                 if age.is_some_and(|time| time >= LONG_AFTER) =>
@@ -164,7 +166,7 @@ impl ProcessState {
             Self::Exited(_) => Phase::Failed,
             Self::Live(output) => match update.map(|event| &event.activity) {
                 Some(Activity::Working | Activity::ToolProgress { .. }) => Phase::Running,
-                Some(Activity::Waiting { .. }) => Phase::Waiting,
+                Some(Activity::Waiting { .. } | Activity::TurnFailed { .. }) => Phase::Waiting,
                 Some(Activity::Done) => Phase::Done,
                 Some(Activity::Interrupted) => Phase::Interrupted,
                 None if output.is_some_and(|o| o.quiet_for >= IDLE_AFTER) => Phase::Waiting,

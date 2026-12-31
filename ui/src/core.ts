@@ -155,6 +155,7 @@ export interface AgentSession {
   source_reason?: string | null;
   source_error?: string | null;
   question?: string | null;
+  turn_error?: string | null;
   invalid_hook_lines?: number;
   has_started: boolean;
   setup: WorktreeCommand | null;

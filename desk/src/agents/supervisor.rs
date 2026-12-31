@@ -66,6 +66,7 @@ pub struct AgentSessionInfo {
     pub source_reason: Option<String>,
     pub source_error: Option<String>,
     pub question: Option<String>,
+    pub turn_error: Option<String>,
     pub invalid_hook_lines: usize,
     pub has_started: bool,
     pub setup: Option<WorktreeCommandInfo>,
@@ -1047,6 +1048,9 @@ impl RunningAgent {
             question: hook
                 .and_then(|activity| activity.question())
                 .map(str::to_owned),
+            turn_error: hook
+                .and_then(|activity| activity.turn_error())
+                .map(str::to_owned),
             invalid_hook_lines: hooks.invalid_lines,
             has_started: self.terminal.is_some(),
             setup: self.setup.as_ref().map(WorktreeCommand::info),
@@ -1264,6 +1268,28 @@ esac
         let source = "11111111-2222-4333-8444-555555555555";
         let old_key = check_memory_failure(&fixture, family, source);
         check_recovery(&fixture, family, source, &old_key);
+    }
+
+    #[test]
+    fn lượt_dừng_vì_lỗi_thì_phiên_chờ_kèm_lý_do_chứ_không_phải_đang_hỏi() {
+        let fixture = Fixture::new(Family::Claude);
+        let (id, key) = fixture.start(None);
+        let hear = |event: &str| {
+            let event = HookEvent {
+                session: key.clone(),
+                event: event.into(),
+                at_ms: hook_time_ms(),
+                session_id: None,
+                question: Some("API Error: cut".into()),
+            };
+            fixture.store().record(event).unwrap();
+            let info = fixture.desk.session(id).unwrap();
+            (info.state, info.question, info.turn_error)
+        };
+        let text = || Some("API Error: cut".to_owned());
+        assert_eq!(hear("turn_failed"), ("waiting".into(), None, text()));
+        assert_eq!(hear("waiting"), ("waiting".into(), text(), None));
+        assert_eq!(hear("working"), ("running".into(), None, None));
     }
 
     #[cfg(target_os = "macos")]
@@ -1545,6 +1571,11 @@ esac
                 assert_eq!(
                     info.question.as_deref(),
                     (event == "waiting").then_some("Continue?"),
+                    "{family:?} {name}"
+                );
+                assert_eq!(
+                    info.turn_error.as_deref(),
+                    (event == "turn_failed").then_some("Continue?"),
                     "{family:?} {name}"
                 );
                 assert_eq!(info.invalid_hook_lines, 0, "{family:?} {name}");

@@ -9,6 +9,7 @@ pub enum Activity {
     Working,
     ToolProgress { turn_ms: Option<u64> },
     Waiting { question: Option<String> },
+    TurnFailed { reason: Option<String> },
     Done,
     Interrupted,
 }
@@ -17,7 +18,7 @@ impl Activity {
     pub fn state(&self) -> &'static str {
         match self {
             Self::Working | Self::ToolProgress { .. } => "running",
-            Self::Waiting { .. } => "waiting",
+            Self::Waiting { .. } | Self::TurnFailed { .. } => "waiting",
             Self::Done => "done",
             Self::Interrupted => "interrupted",
         }
@@ -26,7 +27,14 @@ impl Activity {
     pub fn question(&self) -> Option<&str> {
         match self {
             Self::Waiting { question } => question.as_deref(),
-            Self::Working | Self::ToolProgress { .. } | Self::Done | Self::Interrupted => None,
+            _ => None,
+        }
+    }
+
+    pub fn turn_error(&self) -> Option<&str> {
+        match self {
+            Self::TurnFailed { reason } => reason.as_deref(),
+            _ => None,
         }
     }
 }
