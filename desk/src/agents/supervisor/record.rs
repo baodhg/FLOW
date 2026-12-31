@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use flow_local::branch_trail::{SavedStart, StartPoint};
 use flow_local::error::{Error, ErrorCode, Result};
@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::history::Profile;
+use super::lifecycle::OutputBurst;
 use super::{ArchiveState, RunningAgent};
 use crate::agent_launch::{Family, Selection};
 use crate::agent_sandbox::TemporaryFolder;
@@ -130,6 +131,7 @@ impl AgentRecord {
             worktree: self.worktree,
             owned_by: self.owned_by,
             started: self.started,
+            burst: OutputBurst::at_start(Instant::now()),
             ran_for: None,
             run: Some(run),
             was_stopped: false,

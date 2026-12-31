@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use flow_local::agent_protocol::{Activity, ActivityUpdate};
 use flow_terminal::OutputActivity;
@@ -84,6 +84,32 @@ impl AgentHealth {
 
 pub(super) const IDLE_AFTER: Duration = Duration::from_secs(8);
 
+const SUSTAINED_AFTER: Duration = Duration::from_secs(1);
+
+pub(super) struct OutputBurst {
+    since: Option<Instant>,
+    last: Instant,
+}
+
+impl OutputBurst {
+    pub fn at_start(now: Instant) -> Self {
+        Self {
+            since: None,
+            last: now,
+        }
+    }
+
+    pub fn hear(&mut self, now: Instant, quiet_for: Duration) -> bool {
+        let last = now.checked_sub(quiet_for).unwrap_or(self.last);
+        if last.saturating_duration_since(self.last) >= IDLE_AFTER {
+            self.since = Some(last);
+        }
+        self.last = self.last.max(last);
+        self.since
+            .is_none_or(|since| self.last.duration_since(since) >= SUSTAINED_AFTER)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum ProcessState {
     Setup,
@@ -156,7 +182,12 @@ impl ProcessState {
         }
     }
 
-    pub fn observe(self, stop_requested: bool, update: Option<&ActivityUpdate>) -> Observation<'_> {
+    pub fn observe(
+        self,
+        stop_requested: bool,
+        is_sustained: bool,
+        update: Option<&ActivityUpdate>,
+    ) -> Observation<'_> {
         let update = update.filter(|_| matches!(self, Self::Live(_)) && !stop_requested);
         let phase = match self {
             Self::Failed => Phase::Failed,
@@ -169,6 +200,7 @@ impl ProcessState {
                 Some(Activity::Waiting { .. } | Activity::TurnFailed { .. }) => Phase::Waiting,
                 Some(Activity::Done) => Phase::Done,
                 Some(Activity::Interrupted) => Phase::Interrupted,
+                None if !is_sustained => Phase::Waiting,
                 None if output.is_some_and(|o| o.quiet_for >= IDLE_AFTER) => Phase::Waiting,
                 None => Phase::Running,
             },
@@ -201,7 +233,7 @@ mod tests {
             (ProcessState::Exited(1), true, Phase::Stopped),
             (ProcessState::Failed, false, Phase::Failed),
         ] {
-            let observed = process.observe(stop, Some(&event));
+            let observed = process.observe(stop, true, Some(&event));
             assert!(
                 process
                     .health(stop, Some(&event), || 1, Policy::default())
@@ -211,6 +243,35 @@ mod tests {
             assert!(observed.update.is_none());
             assert_ne!(phase.ended(), Phase::active(phase.name()));
         }
+    }
+
+    #[test]
+    fn agent_rảnh_vẽ_lại_một_lần_thì_vẫn_là_đang_chờ_còn_in_liên_tục_thì_là_đang_chạy() {
+        let start = Instant::now();
+        let at = |seconds: f64| start + Duration::from_secs_f64(seconds);
+        let mut burst = OutputBurst::at_start(start);
+        let mut phase = |now: f64, last: f64| {
+            let quiet_for = Duration::from_secs_f64(now - last);
+            let output = OutputActivity {
+                quiet_for,
+                closed: false,
+            };
+            let is_sustained = burst.hear(at(now), quiet_for);
+            let live = ProcessState::Live(Some(output));
+            live.observe(false, is_sustained, None).phase
+        };
+        assert_eq!(phase(0.5, 0.1), Phase::Running);
+        assert_eq!(phase(5.0, 0.1), Phase::Running);
+        assert_eq!(phase(9.0, 0.1), Phase::Waiting);
+        for redraw in [60.0, 120.5, 181.0] {
+            for later in [0.0, 0.9, 1.9, 7.9, 8.1, 30.0] {
+                assert_eq!(phase(redraw + later, redraw), Phase::Waiting, "{later}");
+            }
+        }
+        assert_eq!(phase(300.2, 300.0), Phase::Waiting);
+        assert_eq!(phase(301.2, 301.1), Phase::Running);
+        assert_eq!(phase(308.0, 301.1), Phase::Running);
+        assert_eq!(phase(309.2, 301.1), Phase::Waiting);
     }
 
     #[test]
@@ -225,14 +286,20 @@ mod tests {
             quiet_for: IDLE_AFTER,
             closed: false,
         }));
-        assert_eq!(live.observe(false, None).phase, Phase::Waiting);
-        assert_eq!(live.observe(false, Some(&event)).phase, Phase::Done);
+        assert_eq!(live.observe(false, true, None).phase, Phase::Waiting);
+        assert_eq!(live.observe(false, true, Some(&event)).phase, Phase::Done);
         assert!(Phase::active("done"));
         event.activity = Activity::Interrupted;
-        assert_eq!(live.observe(false, Some(&event)).phase, Phase::Interrupted);
+        assert_eq!(
+            live.observe(false, true, Some(&event)).phase,
+            Phase::Interrupted
+        );
         assert!(Phase::active("interrupted") && !Phase::Interrupted.ended());
         event.activity = Activity::Working;
-        assert_eq!(live.observe(false, Some(&event)).phase, Phase::Running);
+        assert_eq!(
+            live.observe(false, true, Some(&event)).phase,
+            Phase::Running
+        );
     }
 
     #[test]
@@ -264,7 +331,7 @@ mod tests {
                 quiet_for,
                 closed: false,
             }));
-            let observed = live.observe(false, Some(&event));
+            let observed = live.observe(false, true, Some(&event));
             assert_eq!(observed.phase, Phase::Running);
             let health = live
                 .health(false, observed.update, || 121000, Policy::default())
