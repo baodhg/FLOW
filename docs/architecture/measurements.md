@@ -238,6 +238,27 @@ Ngưỡng chọn theo bản ghi thật trên máy này, chỉ đo độ dài: 20
 
 Giới hạn: nếu dòng đổi model dài hơn 1 MB thì FLOW không thấy lần đổi đó tới dòng model kế tiếp. Chưa đo với nhiều phiên thật cùng ghi nhanh.
 
+## Ngủ qua đêm, 2026-12-31
+
+Apple M6, macOS 27.3, cửa sổ native, bản debug từ nhánh của [#342](https://github.com/baodhg/FLOW/pull/342), thư mục nhà và repo tạm, một lượt. Tiến trình giữ phiên do `launchd` khởi chạy. Ba phiên thật: Claude Code 2.1.358 (`haiku`, effort `low`), Codex CLI 0.180.0 và Antigravity CLI 1.6.6. Người dùng gập máy; máy chạy pin gần cả đêm.
+
+| Mốc | Kết quả |
+|---|---|
+| 01:19:42 | Claude nhận việc viết truyện 4.000 từ |
+| 01:20:03 | Máy ngủ khi Claude đang viết |
+| 01:20:03 tới 13:09:19 | Ngủ tổng cộng 11 giờ 45 phút. macOS tự thức ngắn nhiều lần, nên quãng ngủ liền dài nhất là 17,9 phút |
+| 01:35:27 | Trong lần tự thức đầu tiên, Claude tự dừng: "API Error: Your computer went to sleep mid-response". Giữ được 1.792 từ, thiếu dòng đánh dấu |
+| 13:09 | Desk (44695), tiến trình giữ phiên (45250), trình canh (45307), agy (45306), Claude (52508) và Codex (52800) đều cùng PID và giờ bắt đầu |
+| 13:10 tới 13:13 | Cả ba agent trả lời đúng câu hỏi về việc đã giao trước khi ngủ. Claude nêu đúng tên con phà trong truyện và biết câu trả lời trước bị cắt ở chữ nào |
+
+Phiên sống qua đêm, còn câu trả lời đang viết thì không: kết nối tới nhà cung cấp đứt và CLI không tự viết tiếp. Lượt ngủ 7 phút ngày 2026-12-30 thì viết xong được.
+
+Lượt này làm lộ ba lỗi của FLOW, sửa ngay sau đó và chưa thử lại bằng một lần ngủ mới:
+
+- FLOW coi lỗi của Claude là câu hỏi đang chờ nên không cho giao việc. Lần đầu phải gõ thẳng vào terminal.
+- Dòng trả lời bị cắt không có effort, nên FLOW xoá mất effort `low`.
+- Codex đang rảnh vẫn vẽ lại con trỏ khoảng 60 giây một lần: đo riêng 200 giây có ba lần, mỗi lần 43 byte và không có chữ. FLOW đoán đó là một lượt mới, nên thêm một mục "đang chờ" vào hộp tin mỗi phút.
+
 ## Nơi mở lệnh kết thúc và giao việc cho agy, 2026-12-31
 
 Apple M6, macOS 27.3, bản debug từ nhánh của [#342](https://github.com/baodhg/FLOW/pull/342), thư mục nhà và repo tạm, một lượt.
@@ -336,4 +357,4 @@ Bản 0.2.0 chưa có tiến trình giữ phiên nên không có phiên để nh
 ### Chưa rõ và chưa thử
 
 - Hai lần tab đang chọn đổi sang một phiên Codex khi không có thao tác thử nào. Người dùng cũng đang dùng máy, chưa lặp lại được và chưa rõ nguyên nhân.
-- Chưa có lượt đạt cho việc ngủ nhiều giờ hoặc qua đêm; quãng dài nhất đã đạt là gần 36 phút. Chưa thử đăng xuất.
+- Phiên đã sống qua một đêm ngủ, xem [Ngủ qua đêm](#ngủ-qua-đêm-2026-12-31). Chưa thử đăng xuất.

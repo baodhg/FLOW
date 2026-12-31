@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use flow_local::agent_protocol::ActivityUpdate;
 use flow_local::branch_trail::StartPoint;
@@ -41,7 +41,7 @@ pub use resources::{AgentResources, RuntimeActivity, RuntimeDiagnosis};
 pub(crate) use running_model::ModelSync;
 
 pub use lifecycle::{AgentHealth, HealthStatus};
-use lifecycle::{IDLE_AFTER, Phase, ProcessState};
+use lifecycle::{IDLE_AFTER, OutputBurst, Phase, ProcessState};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AgentSessionInfo {
@@ -145,6 +145,7 @@ struct RunningAgent {
     worktree: PathBuf,
     owned_by: Option<PathBuf>,
     started: SystemTime,
+    burst: OutputBurst,
     ran_for: Option<Duration>,
     run: Option<AgentRun>,
     was_stopped: bool,
@@ -241,6 +242,7 @@ impl Start<'_> {
             worktree: self.place.folder,
             owned_by: self.place.repository,
             started: SystemTime::now(),
+            burst: OutputBurst::at_start(Instant::now()),
             ran_for: None,
             run: None,
             was_stopped: false,
@@ -974,8 +976,13 @@ impl RunningAgent {
         let policy = self
             .cached_policy
             .resolve(&hooks.history, || hooks.profiles.get(&self.hook_session));
+        let is_sustained = match process {
+            ProcessState::Live(Some(output)) => self.burst.hear(Instant::now(), output.quiet_for),
+            _ => true,
+        };
         let observed = process.observe(
             self.was_stopped,
+            is_sustained,
             hooks
                 .events
                 .get(&self.hook_session)
