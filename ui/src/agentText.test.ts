@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentName, takenBranch, agentNote, isCloudProvider, pastedText, providerLabel, runningTime, sessionModel, sessionModelTip, isModelInUse } from "./agentText.ts";
+import { agentName, sessionHostLimit, takenBranch, agentNote, isCloudProvider, pastedText, providerLabel, runningTime, sessionModel, sessionModelTip, isModelInUse } from "./agentText.ts";
 import { setLanguage } from "./language.ts";
 
 setLanguage("vi");
@@ -80,6 +80,15 @@ test("model của phiên hiện đúng thứ agent đang dùng và nói rõ khi 
   assert.equal(sessionModel(before), "Sonnet 5.6 · medium");
   assert.equal(sessionModelTip(before), "Model đọc được gần nhất, chưa xác nhận lại: Sonnet 5.6 · medium");
   assert.equal(sessionModelTip({ ...before, selection_error: "cannot read x" }), "Model đọc được gần nhất, chưa xác nhận lại: Sonnet 5.6 · medium\nKhông đọc được model mới nhất: cannot read x");
+});
+
+test("phiên do bản cũ giữ thì nói rõ giới hạn, phiên thường và phiên đã kết thúc thì không", () => {
+  const limit = "Phiên do bản FLOW cũ mở: không chặn được lệnh đến trễ từ Desk đã bị thay. Phiên mở mới không có giới hạn này.";
+  for (const state of ["running", "waiting", "done", "interrupted"] as const) {
+    assert.equal(sessionHostLimit({ state, refuses_replaced_desk: false }), limit);
+    assert.equal(sessionHostLimit({ state, refuses_replaced_desk: true }), undefined);
+  }
+  for (const state of ["exited", "stopped", "failed"] as const) assert.equal(sessionHostLimit({ state, refuses_replaced_desk: false }), undefined);
 });
 
 test("model và effort có nguồn khác nhau thì nói riêng từng cái", () => {

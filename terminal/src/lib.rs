@@ -261,6 +261,13 @@ impl Terminal {
         }
     }
 
+    pub fn refuses_replaced_desk(&self) -> bool {
+        match &self.backing {
+            Backing::Here(_) => true,
+            Backing::Hosted(terminal) => terminal.refuses_replaced_desk(),
+        }
+    }
+
     pub fn process_id(&self) -> Result<u32, TerminalError> {
         match &self.backing {
             Backing::Here(session) => session.process_id(),

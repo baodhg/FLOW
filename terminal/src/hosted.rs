@@ -54,6 +54,10 @@ impl HostedTerminal {
         }
     }
 
+    pub(crate) fn refuses_replaced_desk(&self) -> bool {
+        self.slot.client.refuses_replaced_desk()
+    }
+
     pub(crate) fn ask<T: DeserializeOwned>(&self, request: &Request) -> Result<T, TerminalError> {
         self.slot.client.ask(request)
     }

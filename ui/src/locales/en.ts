@@ -308,6 +308,7 @@ export const en = {
   turnInterruptedWaitingForInput: "Interrupted, waiting for input",
   agentIsAsking: "Agent is asking",
   countHookLinesAreBrokenOr: "{count} hook {count:line is|lines are} broken or from another session",
+  olderSessionHost: "Opened by an older FLOW: it cannot refuse late commands from a FLOW Desk that was replaced. New sessions do not have this limit.",
   exitCodeCode: "Exit code {code}",
   changesNeedReview: "Changes need review",
   changesNeedReviewReason: "Changes need review\n{reason}",

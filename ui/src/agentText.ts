@@ -42,6 +42,11 @@ export function sessionModelTip(session: Selected): string | undefined {
   return [...originText(session), problem].filter(Boolean).join("\n") || undefined;
 }
 
+const ENDED: AgentSession["state"][] = ["exited", "stopped", "failed"];
+
+export const sessionHostLimit = ({ state, refuses_replaced_desk }: Pick<AgentSession, "state" | "refuses_replaced_desk">): string | undefined =>
+  refuses_replaced_desk === false && !ENDED.includes(state) ? t("olderSessionHost") : undefined;
+
 export const agentNote = ({ program_found }: { program_found: boolean }): string | undefined => (program_found ? undefined : t("programNotFoundInPath"));
 
 export function agentName(agent: string, taken: string[]): string {

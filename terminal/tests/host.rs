@@ -545,6 +545,109 @@ fn kết_nối_mở_sau_khi_bị_tiếp_quản_mang_số_lượt_giữ_cũ_thì_
     Ok(())
 }
 
+fn relay(from: &mut UnixStream, to: &mut UnixStream) -> TestResult {
+    let mut sizes = [0; 8];
+    from.read_exact(&mut sizes)?;
+    let size = |at: usize| {
+        sizes[at..at + 4]
+            .iter()
+            .fold(0, |sum, byte| sum << 8 | *byte as usize)
+    };
+    let (mut header, mut payload) = (vec![0; size(0)], vec![0; size(4)]);
+    from.read_exact(&mut header)?;
+    from.read_exact(&mut payload)?;
+    let mut message: serde_json::Value = serde_json::from_slice(&header)?;
+    for part in ["", "/value"] {
+        if let Some(fields) = message
+            .pointer_mut(part)
+            .and_then(|part| part.as_object_mut())
+        {
+            fields.remove("claim");
+        }
+    }
+    begin(to, &message.to_string(), payload.len() as u32)?;
+    to.write_all(&payload)?;
+    Ok(())
+}
+
+fn relay_every_message(mut desk: UnixStream, host: &Path) -> TestResult {
+    let mut host = UnixStream::connect(host)?;
+    loop {
+        relay(&mut desk, &mut host)?;
+        relay(&mut host, &mut desk)?;
+    }
+}
+
+fn host_without_claim_numbers(folder: &Path, host: PathBuf) -> std::io::Result<PathBuf> {
+    let place = folder.join("hosts");
+    std::fs::create_dir(&place)?;
+    let socket = place.join("old");
+    let listener = std::os::unix::net::UnixListener::bind(&socket)?;
+    thread::spawn(move || {
+        for desk in listener.incoming().flatten() {
+            let host = host.clone();
+            thread::spawn(move || relay_every_message(desk, &host).is_ok());
+        }
+    });
+    Ok(socket)
+}
+
+#[test]
+fn bản_cũ_không_cấp_số_vẫn_dùng_được_nhưng_không_được_coi_là_chặn_được_yêu_cầu_trễ() -> TestResult {
+    for is_old in [false, true] {
+        let (folder, old_folder) = (tempdir()?, tempdir()?);
+        let desk = hosted(folder.path())?;
+        let first = shell(&desk, &folder)?;
+        assert!(first.refuses_replaced_desk());
+        let (id, pid) = (first.id(), first.process_id()?);
+        desk.leave()?;
+        let [host] = &sockets(folder.path())[..] else {
+            return Err("expected one socket".into());
+        };
+        let (place, socket) = if is_old {
+            let socket = host_without_claim_numbers(old_folder.path(), host.clone())?;
+            (old_folder.path(), socket)
+        } else {
+            (folder.path(), host.clone())
+        };
+        let mut replaced = UnixStream::connect(&socket)?;
+        let claimed = ask(&mut replaced, r#"{"do":"claim","version":1}"#)?;
+        assert_eq!(claimed.contains(r#""claim":"#), !is_old, "{claimed}");
+        replaced.shutdown(std::net::Shutdown::Both)?;
+        let next = hosted(place)?;
+        let adopted = next.adopt()?;
+        assert_eq!(adopted.failures.len(), 0);
+        let (terminal, _) = &adopted.terminals[0];
+        assert_eq!((terminal.id(), terminal.process_id()?), (id, pid));
+        assert_eq!(terminal.refuses_replaced_desk(), !is_old);
+        assert_eq!(next.terminal(id)?.refuses_replaced_desk(), !is_old);
+        let mut late = UnixStream::connect(&socket)?;
+        let request = format!(r#"{{"do":"resize","id":{id},"rows":33,"columns":77,"claim":2}}"#);
+        let answer = ask(&mut late, &request)?;
+        assert_eq!(
+            answer.contains("another FLOW Desk took over"),
+            !is_old,
+            "{answer}"
+        );
+        terminal.write_all(b"stty size; echo first-''answer\n")?;
+        let shown = terminal.read_until(b"first-answer", WAIT)?;
+        let was_resized = String::from_utf8_lossy(&shown).contains("33 77");
+        assert_eq!(was_resized, is_old);
+        let mut old_desk = UnixStream::connect(&socket)?;
+        let request = format!(r#"{{"do":"resize","id":{id},"rows":22,"columns":66}}"#);
+        assert_eq!(ask(&mut old_desk, &request)?, r#"{"value":null}"#);
+        terminal.write_all(b"stty size\n")?;
+        terminal.read_until(b"22 66", WAIT)?;
+        let fresh = shell(&next, &folder)?;
+        assert!(fresh.refuses_replaced_desk());
+        assert_eq!(sockets(place).len(), if is_old { 2 } else { 1 });
+        next.close(fresh.id())?;
+        next.close(id)?;
+        wait_until("shell stopped", || !is_running(pid));
+    }
+    Ok(())
+}
+
 #[test]
 fn hết_terminal_hoặc_không_ai_tới_được_nữa_thì_tiến_trình_giữ_phiên_tự_thoát() -> TestResult {
     let folder = tempdir()?;
