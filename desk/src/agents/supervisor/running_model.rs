@@ -21,6 +21,7 @@ use super::{AgentSupervisor, Profile, ResourceSampler};
 use crate::agent_launch::{Family, Origin, Selection};
 
 const TICK_BYTES: u64 = 8 * 1024 * 1024;
+const TURN_BYTES: u64 = 2 * MAX_LINE_BYTES;
 const MAX_SESSION_FILE: u64 = 64 * 1024;
 const SPARE_FILES: usize = 32;
 const VNODE_BYTES: usize = 176;
@@ -31,6 +32,7 @@ type Reading<T> = Result<T, String>;
 #[derive(Default)]
 pub(crate) struct ModelSync {
     followed: HashMap<u64, Followed>,
+    tick: u64,
 }
 
 enum Observed {
@@ -50,6 +52,8 @@ struct Followed {
     record: Option<ModelRecord>,
     is_named_by_process: bool,
     is_subagent: HashMap<PathBuf, bool>,
+    taken: u64,
+    last_turn: u64,
 }
 
 struct Subject {
@@ -67,10 +71,6 @@ fn kind_of(family: Family) -> Option<RecordKind> {
         Family::Agy => Some(RecordKind::Antigravity),
         _ => None,
     }
-}
-
-fn bytes_for_each(sessions: usize) -> u64 {
-    (TICK_BYTES / sessions.max(1) as u64).max(2 * MAX_LINE_BYTES)
 }
 
 impl ModelSync {
@@ -98,19 +98,42 @@ impl ModelSync {
             .map(|(id, subject)| (id, subject, resources.processes(id)))
             .filter(|(_, _, processes)| !processes.is_empty())
             .collect();
-        let limit = bytes_for_each(subjects.len());
-        let mut previous = std::mem::take(&mut self.followed);
-        for (id, subject, processes) in subjects {
-            let mut followed = previous.remove(&id).unwrap_or_default();
-            let reading = followed.read(&subject, &processes, limit);
+        for (id, reading) in self.read(subjects) {
             supervisor.set_running_model(id, reading);
+        }
+    }
+
+    fn read(&mut self, subjects: Vec<(u64, Subject, Vec<u32>)>) -> Vec<(u64, Reading<Observed>)> {
+        let mut previous = std::mem::take(&mut self.followed);
+        let mut waiting: Vec<_> = subjects
+            .into_iter()
+            .map(|(id, subject, processes)| {
+                let followed = previous.remove(&id).unwrap_or_default();
+                (id, subject, processes, followed)
+            })
+            .collect();
+        waiting.sort_by_key(|(id, _, _, followed)| (followed.last_turn, *id));
+        self.tick += 1;
+        let mut left = TICK_BYTES;
+        let mut readings = Vec::new();
+        for (sessions, (id, subject, processes, mut followed)) in
+            (1..=waiting.len() as u64).rev().zip(waiting)
+        {
+            let limit = (left / sessions).max(TURN_BYTES).min(left);
+            readings.push((id, followed.read(&subject, &processes, limit)));
+            left -= followed.taken;
+            if followed.taken > 0 && (limit >= TURN_BYTES || !followed.is_behind()) {
+                followed.last_turn = self.tick;
+            }
             self.followed.insert(id, followed);
         }
+        readings
     }
 }
 
 impl Followed {
     fn read(&mut self, subject: &Subject, processes: &[u32], limit: u64) -> Reading<Observed> {
+        self.taken = 0;
         let found = match subject.kind {
             RecordKind::Claude => self.claude_record(subject, processes)?,
             RecordKind::Codex => {
@@ -146,6 +169,7 @@ impl Followed {
         };
         let path = record.path().to_owned();
         let running = record.read(limit).map(Option::<&RunningModel>::cloned);
+        self.taken = record.taken();
         match running {
             Ok(Some(running)) if !record.is_behind() => Ok(Observed::InUse(running)),
             Ok(_) => Ok(Observed::Unconfirmed),
@@ -154,6 +178,10 @@ impl Followed {
                 path.display()
             )),
         }
+    }
+
+    fn is_behind(&self) -> bool {
+        self.record.as_ref().is_some_and(ModelRecord::is_behind)
     }
 
     fn found(&self, open: Option<PathBuf>) -> Found {
@@ -719,11 +747,223 @@ mod tests {
         assert_eq!(claude.shown(), in_use("Sonnet 5.6", "high"));
     }
 
+    struct Crowd {
+        folder: tempfile::TempDir,
+        sync: ModelSync,
+        count: u64,
+    }
+
+    impl Crowd {
+        fn new(count: u64) -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            fs::create_dir_all(folder.path().join("projects/repo")).unwrap();
+            Self {
+                folder,
+                sync: ModelSync::default(),
+                count,
+            }
+        }
+
+        fn session(id: u64) -> String {
+            format!("00000000-0000-4000-8000-{id:012}")
+        }
+
+        fn record(&self, id: u64) -> PathBuf {
+            let name = format!("{}.jsonl", Self::session(id));
+            self.folder.path().join("projects/repo").join(name)
+        }
+
+        fn append(&self, id: u64, text: &str) {
+            let path = self.record(id);
+            let mut options = File::options();
+            let mut file = options.create(true).append(true).open(path).unwrap();
+            file.write_all(text.as_bytes()).unwrap();
+        }
+
+        fn backlog(&self, id: u64, bytes: u64, effort: &str) {
+            let line = format!("{}\n", " ".repeat(4095));
+            self.append(id, &line.repeat(bytes as usize / line.len()));
+            self.append(id, &format!("{}\n", answer("claude-haiku-5-5", effort)));
+        }
+
+        fn tick(&mut self) -> (u64, HashMap<u64, Option<String>>) {
+            let subjects = (0..self.count)
+                .map(|id| {
+                    let subject = Subject {
+                        kind: RecordKind::Claude,
+                        config_folder: Some(self.folder.path().to_owned()),
+                        known_id: Some(Self::session(id)),
+                        started: SystemTime::UNIX_EPOCH,
+                        launch_effort: None,
+                    };
+                    (id, subject, Vec::new())
+                })
+                .collect();
+            let shown = self
+                .sync
+                .read(subjects)
+                .into_iter()
+                .map(|(id, reading)| match reading.unwrap() {
+                    Observed::InUse(running) => (id, running.effort),
+                    Observed::Unconfirmed => (id, None),
+                })
+                .collect();
+            let taken = self.sync.followed.values().map(|one| one.taken).sum();
+            (taken, shown)
+        }
+    }
+
     #[test]
-    fn nhiều_phiên_chia_nhau_lượng_đọc_mỗi_nhịp_nhưng_phiên_nào_cũng_đọc_hết_được_một_dòng() {
-        assert_eq!(bytes_for_each(1), TICK_BYTES);
-        assert_eq!(bytes_for_each(2), TICK_BYTES / 2);
-        assert_eq!(bytes_for_each(100), 2 * MAX_LINE_BYTES);
+    fn bao_nhiêu_phiên_cùng_tồn_thì_một_nhịp_cũng_không_đọc_quá_trần_và_phiên_nào_cũng_tới_lượt() {
+        for count in [1, 2, 5, 12, 40] {
+            let mut crowd = Crowd::new(count);
+            for id in 0..count {
+                crowd.backlog(id, TURN_BYTES * 3 / 2, "low");
+            }
+            let rounds = 2 * count.div_ceil(TICK_BYTES / TURN_BYTES);
+            let mut confirmed = HashMap::new();
+            for tick in 1..=rounds {
+                let (taken, shown) = crowd.tick();
+                assert!(
+                    taken <= TICK_BYTES,
+                    "{count} sessions, tick {tick}: {taken}"
+                );
+                confirmed = shown;
+            }
+            for id in 0..count {
+                assert_eq!(confirmed[&id].as_deref(), Some("low"), "{count}: {id}");
+            }
+            assert_eq!(crowd.tick().0, 0, "{count}");
+        }
+    }
+
+    #[test]
+    fn phiên_chưa_tới_lượt_thì_chưa_xác_nhận_còn_phiên_không_có_gì_mới_vẫn_xác_nhận() {
+        let mut crowd = Crowd::new(7);
+        for id in 0..7 {
+            crowd.backlog(id, 0, "low");
+        }
+        let (_, shown) = crowd.tick();
+        assert!(
+            shown
+                .values()
+                .all(|effort| effort.as_deref() == Some("low"))
+        );
+        for id in 0..6 {
+            crowd.backlog(id, TURN_BYTES * 3 / 4, "high");
+        }
+        let (taken, shown) = crowd.tick();
+        assert!(taken <= TICK_BYTES);
+        assert_eq!(shown[&6].as_deref(), Some("low"));
+        let still_low = (0..6).filter(|id| shown[id].as_deref() == Some("low"));
+        assert_eq!(still_low.count(), 0);
+        assert!((0..6).any(|id| shown[&id].is_none()));
+        let (_, shown) = crowd.tick();
+        assert!((0..6).all(|id| shown[&id].as_deref() == Some("high")));
+    }
+
+    #[test]
+    fn phiên_ghi_dồn_liên_tục_không_chiếm_lượt_của_phiên_đang_chờ() {
+        let mut crowd = Crowd::new(6);
+        for id in 0..6 {
+            crowd.backlog(id, TURN_BYTES * 3 / 4, "low");
+        }
+        let mut seen = [false; 6];
+        for _ in 0..3 {
+            for id in 0..5 {
+                crowd.backlog(id, TURN_BYTES * 3 / 4, "low");
+            }
+            let (taken, shown) = crowd.tick();
+            assert!(taken <= TICK_BYTES, "{taken}");
+            seen[5] |= shown[&5].is_some();
+        }
+        assert!(seen[5]);
+    }
+
+    #[test]
+    fn bản_ghi_bị_cắt_bị_thay_hoặc_có_dòng_quá_dài_vẫn_trong_trần_và_không_giữ_model_cũ() {
+        let mut crowd = Crowd::new(9);
+        for id in 0..9 {
+            crowd.backlog(id, 0, "low");
+        }
+        crowd.tick();
+        for id in 0..9 {
+            match id % 3 {
+                0 => fs::write(crowd.record(id), "").unwrap(),
+                1 => {
+                    let next = crowd.folder.path().join("next");
+                    fs::write(&next, "{}\n").unwrap();
+                    fs::rename(next, crowd.record(id)).unwrap();
+                }
+                _ => {}
+            }
+            crowd.append(id, &"x".repeat(TURN_BYTES as usize + 1));
+        }
+        let mut last = HashMap::new();
+        for _ in 0..8 {
+            let (taken, shown) = crowd.tick();
+            assert!(taken <= TICK_BYTES, "{taken}");
+            for id in (0..9).filter(|id| id % 3 != 2) {
+                assert_eq!(shown[&id], None, "{id}");
+            }
+            last = shown;
+        }
+        assert!(
+            [2, 5, 8]
+                .iter()
+                .all(|id| last[id].as_deref() == Some("low"))
+        );
+        for id in 0..9 {
+            crowd.append(id, &format!("\n{}\n", answer("claude-haiku-5-5", "high")));
+        }
+        let (_, shown) = crowd.tick();
+        assert!(
+            shown
+                .values()
+                .all(|effort| effort.as_deref() == Some("high"))
+        );
+    }
+
+    #[test]
+    #[ignore = "measures time; run in release with --ignored --nocapture"]
+    fn đo_một_nhịp_khi_nhiều_phiên_cùng_tồn() {
+        let count = std::env::var("FLOW_MODEL_SESSIONS").map_or(40, |count| count.parse().unwrap());
+        let mut crowd = Crowd::new(count);
+        let line = format!("{}\n", answer("claude-haiku-5-5", "low"));
+        let text = line.repeat(TICK_BYTES as usize / line.len());
+        (0..count).for_each(|id| crowd.append(id, &text));
+        let mut ticks = Vec::new();
+        let mut most = 0;
+        loop {
+            let started = std::time::Instant::now();
+            let (taken, shown) = crowd.tick();
+            ticks.push(started.elapsed().as_micros());
+            most = most.max(taken);
+            if shown.values().all(Option::is_some) {
+                break;
+            }
+        }
+        let caught_up = ticks.len();
+        ticks.sort_unstable();
+        let (middle, longest) = (ticks[caught_up / 2], ticks[caught_up - 1]);
+        let started = std::time::Instant::now();
+        assert_eq!(crowd.tick().0, 0);
+        println!(
+            "{count} sessions: caught up after {caught_up} ticks, {most} bytes at most, median {middle} µs, longest {longest} µs, idle {} µs",
+            started.elapsed().as_micros()
+        );
+    }
+
+    #[test]
+    fn một_phiên_tồn_giữa_nhiều_phiên_rảnh_được_dùng_cả_trần() {
+        let mut crowd = Crowd::new(40);
+        for id in 0..40 {
+            crowd.backlog(id, 0, "low");
+        }
+        crowd.tick();
+        crowd.backlog(0, TICK_BYTES * 3 / 4, "high");
+        crowd.tick();
+        assert_eq!(crowd.tick().1[&0].as_deref(), Some("high"));
     }
 
     #[test]

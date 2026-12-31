@@ -56,6 +56,7 @@ pub struct ModelRecord {
     since_ms: u64,
     cursor: Option<Cursor>,
     is_behind: bool,
+    taken: u64,
     chosen_effort: Option<ChosenEffort>,
     current: Option<RunningModel>,
 }
@@ -127,6 +128,7 @@ impl ModelRecord {
             since_ms: since.as_millis() as u64,
             cursor: None,
             is_behind: false,
+            taken: 0,
             chosen_effort,
             current: None,
         }
@@ -141,6 +143,7 @@ impl ModelRecord {
     }
 
     pub fn read(&mut self, limit: u64) -> io::Result<Option<&RunningModel>> {
+        self.taken = 0;
         let mut file = File::open(&self.path)?;
         let metadata = file.metadata()?;
         let (id, length) = ((metadata.dev(), metadata.ino()), metadata.len());
@@ -156,9 +159,10 @@ impl ModelRecord {
         };
         let left = length - cursor.offset;
         self.is_behind = left > limit;
+        self.taken = left.min(limit);
         if left > 0 {
             file.seek(SeekFrom::Start(cursor.offset))?;
-            self.accept_lines(&mut cursor, BufReader::new((&file).take(left.min(limit))))?;
+            self.accept_lines(&mut cursor, BufReader::new((&file).take(self.taken)))?;
             cursor.seen = seen_before(&file, cursor.offset, cursor.offset.min(SEEN_BYTES))?;
         }
         self.cursor = Some(cursor);
@@ -167,6 +171,10 @@ impl ModelRecord {
 
     pub fn is_behind(&self) -> bool {
         self.is_behind
+    }
+
+    pub fn taken(&self) -> u64 {
+        self.taken
     }
 
     fn accept_lines(&mut self, cursor: &mut Cursor, mut reader: impl BufRead) -> io::Result<()> {
