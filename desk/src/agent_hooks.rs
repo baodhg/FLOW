@@ -300,6 +300,8 @@ fn not_full(path: &Path) -> String {
 }
 
 const INTERRUPTED: &str = "interrupted";
+const TURN_FAILED: &str = "turn_failed";
+const FAILURE_HOOK: &str = "StopFailure";
 const HOOK_EVENTS: [(&str, &str); 5] = [
     ("UserPromptSubmit", "working"),
     ("PreToolUse", "tool_progress"),
@@ -531,13 +533,12 @@ pub struct HookEvent {
     pub at_ms: u64,
 }
 
-fn activity_from_hook(event: &str, question: impl FnOnce() -> Option<String>) -> Option<Activity> {
+fn activity_from_hook(event: &str, text: impl FnOnce() -> Option<String>) -> Option<Activity> {
     match event {
         "working" => Some(Activity::Working),
         "tool_progress" => Some(Activity::ToolProgress { turn_ms: None }),
-        "waiting" => Some(Activity::Waiting {
-            question: question(),
-        }),
+        "waiting" => Some(Activity::Waiting { question: text() }),
+        TURN_FAILED => Some(Activity::TurnFailed { reason: text() }),
         "done" => Some(Activity::Done),
         INTERRUPTED => Some(Activity::Interrupted),
         _ => None,
@@ -811,6 +812,7 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
     {
         eprintln!("Claude file change not verified: {error}");
     }
+    let event = event_of(&payload, event);
     let question = || question_from_payload(&payload);
     let activity = activity_from_hook(event, question).ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "unknown hook event")
@@ -819,9 +821,20 @@ pub fn record_from_environment(payload: &str, event: &str) -> std::io::Result<()
         session_id,
         session,
         event: event.to_owned(),
-        question: activity.question().map(str::to_owned),
+        question: activity
+            .question()
+            .or(activity.turn_error())
+            .map(str::to_owned),
         at_ms: hook_time_ms(),
     })
+}
+
+fn event_of<'a>(payload: &Value, event: &'a str) -> &'a str {
+    if event == "waiting" && payload["hook_event_name"] == FAILURE_HOOK {
+        TURN_FAILED
+    } else {
+        event
+    }
 }
 
 fn question_from_payload(value: &Value) -> Option<String> {
@@ -1326,8 +1339,11 @@ mod tests {
         let left = fs::read_to_string(path_of(&config, "claude")).unwrap();
         assert!(!left.contains("StopFailure"));
 
+        let asks = serde_json::json!({"hook_event_name":"Notification"});
+        assert_eq!(super::event_of(&asks, "waiting"), "waiting");
         let failure = |extra: serde_json::Value| {
             let mut payload = serde_json::json!({"hook_event_name":"StopFailure"});
+            assert_eq!(super::event_of(&payload, "waiting"), "turn_failed");
             payload
                 .as_object_mut()
                 .unwrap()

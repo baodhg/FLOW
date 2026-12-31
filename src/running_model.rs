@@ -196,6 +196,21 @@ impl ModelRecord {
         }
     }
 
+    fn is_running(&self, model: &str) -> bool {
+        let current = self.current.as_ref();
+        current.and_then(|current| current.model.as_deref()) == Some(model)
+    }
+
+    fn choose(&mut self, model: String, effort: Option<String>) {
+        self.chosen_effort = effort.map(ChosenEffort::read).or(self.chosen_effort.take());
+        let chosen = self.chosen_effort.as_ref();
+        self.current = Some(RunningModel {
+            model: Some(model),
+            effort: chosen.map(|effort| effort.level.clone()),
+            is_effort_read: chosen.is_some_and(|effort| effort.is_read),
+        });
+    }
+
     fn accept(&mut self, line: &[u8]) {
         let change = match self.kind {
             RecordKind::Antigravity => antigravity_change(line),
@@ -208,15 +223,9 @@ impl ModelRecord {
         };
         match change {
             Some(Change::Both(running)) => self.current = Some(running),
-            Some(Change::Model(model, effort)) => {
-                self.chosen_effort = effort.map(ChosenEffort::read).or(self.chosen_effort.take());
-                let chosen = self.chosen_effort.as_ref();
-                self.current = Some(RunningModel {
-                    model: Some(model),
-                    effort: chosen.map(|effort| effort.level.clone()),
-                    is_effort_read: chosen.is_some_and(|effort| effort.is_read),
-                });
-            }
+            Some(Change::Answer(model)) if self.is_running(&model) => {}
+            Some(Change::Answer(model)) => self.choose(model, None),
+            Some(Change::Model(model, effort)) => self.choose(model, effort),
             Some(Change::Effort(effort)) => {
                 self.chosen_effort = effort.clone().map(ChosenEffort::read);
                 let current = self.current.get_or_insert_default();
@@ -241,6 +250,7 @@ impl ModelRecord {
 enum Change {
     Both(RunningModel),
     Model(String, Option<String>),
+    Answer(String),
     Effort(Option<String>),
 }
 
@@ -263,7 +273,11 @@ fn claude_change(line: &Value) -> Option<Change> {
             .as_str()
             .or_else(|| line["message"]["model"].as_str())
             .filter(|model| *model != "<synthetic>")?;
-        return Some(Change::both(&claude_name(model), line["effort"].as_str()));
+        let model = claude_name(model);
+        return Some(match line["effort"].as_str() {
+            Some(effort) => Change::both(&model, Some(effort)),
+            None => Change::Answer(model),
+        });
     }
     let output = line["message"]["content"]
         .as_str()
@@ -577,6 +591,26 @@ mod tests {
         by_flag.after(&claude_command("Set effort level to low (saved"));
         by_flag.after(&to_sonnet);
         assert!(is_effort_read(&by_flag));
+    }
+
+    #[test]
+    fn câu_trả_lời_bị_cắt_không_kèm_effort_thì_giữ_effort_của_cùng_model() {
+        let cut = |model: &str| {
+            let line = claude_answer(model, "low").replace("\"effort\":\"low\",", "");
+            assert!(!line.contains("effort"));
+            line
+        };
+        let mut written = Written::new(RecordKind::Claude);
+        written.after(&claude_answer("claude-haiku-5-5", "low"));
+        assert_eq!(
+            written.after(&cut("claude-haiku-5-5")),
+            Some((Some("Haiku 5.5"), Some("low")))
+        );
+        assert_eq!(
+            written.after(&cut("claude-sonnet-5-6")),
+            Some((Some("Sonnet 5.6"), None))
+        );
+        assert!(!written.record.current.as_ref().unwrap().is_effort_read);
     }
 
     #[test]

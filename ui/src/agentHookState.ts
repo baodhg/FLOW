@@ -3,7 +3,7 @@ import { t } from "./language.ts";
 
 export function sourceForSession(session: AgentSession) {
   if (session.has_started === false || ["setup", "stopped", "exited", "failed"].includes(session.state)) {
-    return { source: undefined, source_reason: null, question: null };
+    return { source: undefined, source_reason: null, question: null, turn_error: null };
   }
   const reason = session.source_reason === "no_hook"
     ? t("hookNotInstalledStatusIsGuessed")
@@ -14,5 +14,6 @@ export function sourceForSession(session: AgentSession) {
     source: session.source ?? "guess" as const,
     source_reason: session.source === "hook" ? null : reason ?? t("hookNotInstalledStatusIsGuessed"),
     question: session.question ?? null,
+    turn_error: session.turn_error ?? null,
   };
 }

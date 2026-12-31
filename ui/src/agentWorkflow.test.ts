@@ -215,6 +215,9 @@ test("phiên đang hỏi xác nhận thì không dán nhiệm vụ hoặc nhấn
   const send = createRequestSender(async () => [{ ...session(1), question: "Trust this folder?" }], ...both(async (_, input) => { writes.push(input); }));
   await assert.rejects(send(session(1), "Trust this folder?"), /question/);
   assert.deepEqual(writes, []);
+  const failed = createRequestSender(async () => [{ ...session(1), question: null, turn_error: "API Error" }], ...both(async (_, input) => { writes.push(input); }));
+  assert.equal(await failed(session(1), "Try again"), "manual");
+  assert.equal(writes.length, 1);
 });
 
 test("terminal chỉ hiện lại chữ thì mở phiên chờ người dùng, không tự gửi Enter", async () => {
