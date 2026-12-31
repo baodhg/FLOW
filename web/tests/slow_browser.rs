@@ -70,7 +70,7 @@ struct Browser {
 #[cfg(test)]
 impl Browser {
     fn open(address: &str) -> Self {
-        let mut stream = post(address, "/api/stream", "", &[]);
+        let mut stream = post(address, "/api/stream", "", &[("X-Flow-Page", "new")]);
         let mut head = Vec::new();
         while !head.ends_with(b"\r\n\r\n") {
             let mut byte = [0];

@@ -111,6 +111,13 @@ impl Frames {
 struct Reader {
     page: PageId,
     queue: Option<Queue>,
+    is_free: bool,
+}
+
+impl Reader {
+    fn admits(&self, returning: &str) -> bool {
+        self.page.to_string() == returning || (self.queue.is_none() && self.is_free)
+    }
 }
 
 pub struct Outbox {
@@ -131,6 +138,7 @@ impl Outbox {
             reader: Mutex::new(Reader {
                 page: PageId::first_of_run(),
                 queue: None,
+                is_free: true,
             }),
             handover: Mutex::default(),
             room,
@@ -138,14 +146,27 @@ impl Outbox {
     }
 
     pub fn open(&self) -> (PageId, Frames) {
+        Self::seat(&mut self.reader())
+    }
+
+    pub fn reopen(&self, returning: &str) -> Option<(PageId, Frames)> {
+        let mut reader = self.reader();
+        reader.admits(returning).then(|| Self::seat(&mut reader))
+    }
+
+    pub fn admits(&self, returning: &str) -> bool {
+        self.reader().admits(returning)
+    }
+
+    fn seat(reader: &mut Reader) -> (PageId, Frames) {
         let (sender, waiting) = channel();
         let unread = Arc::new(AtomicUsize::new(0));
         let queue = Queue {
             frames: sender,
             unread: Arc::clone(&unread),
         };
-        let mut reader = self.reader();
         reader.page = reader.page.next();
+        reader.is_free = false;
         if let Some(previous) = reader.queue.replace(queue) {
             previous.push(event(&json!({ "type": "replaced" })));
         }
@@ -168,9 +189,11 @@ impl Outbox {
         }
     }
 
-    pub fn is_unread_since(&self, page: PageId) -> bool {
-        let reader = self.reader();
-        reader.page == page && reader.queue.is_none()
+    pub fn give_up(&self, page: PageId) -> bool {
+        let mut reader = self.reader();
+        let has_left = reader.page == page && reader.queue.is_none();
+        reader.is_free |= has_left;
+        has_left
     }
 
     pub fn message(&self, channel: u32, index: usize, body: &InvokeResponseBody) {
@@ -326,7 +349,7 @@ mod tests {
             outbox.answer(page, call, InvokeResponse::Ok(raw(200 - HEAD)));
         }
         assert_eq!(frames.unread(), 1900);
-        assert!(!outbox.is_unread_since(page));
+        assert_eq!(outbox.holder(), Some(page));
         assert_eq!(drain(&frames), 1900);
         assert_eq!(frames.unread(), 0);
     }
@@ -344,7 +367,7 @@ mod tests {
                 send(&outbox, page, index);
                 assert!(frames.unread() <= ROOM.everything);
             }
-            assert!(outbox.is_unread_since(page));
+            assert_eq!(outbox.holder(), None);
             let kept = frames.unread();
             outbox.tell(&json!({ "type": "alive" }));
             assert_eq!(drain(&frames), kept);
@@ -363,7 +386,7 @@ mod tests {
             outbox.message(CHANNEL, index, &raw(500));
             assert_eq!(drain(&frames), 500 + HEAD);
         }
-        assert!(!outbox.is_unread_since(page));
+        assert_eq!(outbox.holder(), Some(page));
     }
 
     #[test]
@@ -375,6 +398,6 @@ mod tests {
         assert_eq!((answer[4], answer[8]), (FAILURE, 4));
         let reason: String = serde_json::from_slice(&answer[HEAD..]).unwrap();
         assert!(reason.contains("501 bytes"), "{reason}");
-        assert!(!outbox.is_unread_since(page));
+        assert_eq!(outbox.holder(), Some(page));
     }
 }

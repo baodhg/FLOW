@@ -354,6 +354,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/build.mjs` | Gộp giao diện vào `ui/dist/` bằng esbuild |
 | `ui/web.mjs` | Chạy Desk trong trình duyệt, cập nhật ngay khi sửa giao diện hoặc lõi |
 | `ui/web/bridge.ts` | Đặt `window.__TAURI__`, gửi lệnh và nhận luồng từ lõi |
+| `ui/web/bridge.test.ts` | Mất luồng thì tự quay lại, bị từ chối thì nhường, bấm nút thì giành chỗ |
 | `ui/web/frames.ts` | Tách khung từ luồng và sắp lại thứ tự tin |
 | `ui/web/frames.test.ts` | Khung bị cắt giữa chừng, tin tới sai thứ tự |
 | `ui/web/notice.ts` | Dòng báo lỗi dựng, lõi đang chạy lại hoặc trang đã bị thay |
