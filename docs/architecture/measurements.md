@@ -232,11 +232,21 @@ Chưa thử: tải nhiều giờ, hơn sáu Desk hoặc 144 terminal, ENFILE to�
 | Dòng khác loại, 3 KB | 1,6 tới 1,8 ms | dưới 0,1 ms |
 | Một dòng dài 32 MB | 2,4 tới 2,5 ms | dưới 0,1 ms |
 
-Vòng theo dõi tài nguyên chạy mỗi 2 giây trên luồng riêng, đọc model sau khi đã lấy mẫu máy; luồng của terminal không chờ việc này. Mọi phiên chia nhau 8 MB mỗi nhịp, ít nhất 2 MB mỗi phiên, nên từ năm phiên cùng tồn đọng trở lên thì tổng vượt 8 MB. Tồn 32 MB với một phiên thì theo kịp sau bốn nhịp, khoảng 8 giây; trong lúc đó giao diện ghi model là giá trị gần nhất, chưa xác nhận lại.
+Vòng theo dõi tài nguyên chạy mỗi 2 giây trên luồng riêng, đọc model sau khi đã lấy mẫu máy; luồng của terminal không chờ việc này. Tồn 32 MB với một phiên thì theo kịp sau bốn nhịp, khoảng 8 giây; trong lúc đó giao diện ghi model là giá trị gần nhất, chưa xác nhận lại.
+
+Mọi phiên cộng lại chỉ đọc 8 MB nội dung mỗi nhịp. Người dùng chốt trần này ngày 2026-12-31; trước đó mỗi phiên luôn được ít nhất 2 MB nên năm phiên đã đọc 10 MB và 40 phiên có thể đọc 80 MB. Phiên lâu chưa được đọc đi trước, nên khi N phiên cùng tồn đọng, mỗi phiên tới lượt trong tối đa N/4 nhịp làm tròn lên. Phiên không có gì mới không tốn lượt. Đo cùng máy, bản release, ba lượt mỗi dòng, mỗi phiên tồn 8 MB toàn câu trả lời ngắn, là loại dòng tốn thời gian nhất:
+
+| Phiên cùng tồn 8 MB | Số nhịp để theo kịp | Đọc nhiều nhất mỗi nhịp | Một nhịp, trung vị | Nhịp lâu nhất | Nhịp không có gì mới | Bộ nhớ đỉnh của tiến trình đo |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 8 MB | 28,8 tới 54,7 ms | 54,7 ms | dưới 0,1 ms | 11,1 MB |
+| 5 | 6 | 8 MB | 28,7 tới 29,6 ms | 30,4 ms | dưới 0,1 ms | 11,3 MB |
+| 40 | 41 | 8 MB | 29,3 tới 30,1 ms | 30,7 ms | 0,4 ms | 11,5 MB |
+
+Chạy lại bằng `FLOW_MODEL_SESSIONS=40 cargo test --release -p flow-desk --lib đo_một_nhịp -- --ignored --nocapture`. Bốn mươi phiên cùng tồn 8 MB cần khoảng 82 giây để theo kịp. Trần chưa gồm phần nhỏ để nhận ra tệp: tối đa khoảng 0,5 KB mỗi phiên để biết bản ghi có bị thay không, tệp phiên của Claude tối đa 64 KB, và dòng đầu của mỗi bản ghi Codex mới gặp.
 
 Ngưỡng chọn theo bản ghi thật trên máy này, chỉ đo độ dài: 203 tệp Claude và 250 tệp Codex. Dòng dài nhất 4,8 MB, nhưng dòng có model dài nhất là 162 KB; hai dòng model liền nhau cách xa nhất 12,2 MB. Vì vậy dòng trên 1 MB bị bỏ qua và chỉ xét 32 MB cuối.
 
-Giới hạn: nếu dòng đổi model dài hơn 1 MB thì FLOW không thấy lần đổi đó tới dòng model kế tiếp. Chưa đo với nhiều phiên thật cùng ghi nhanh.
+Giới hạn: nếu dòng đổi model dài hơn 1 MB thì FLOW không thấy lần đổi đó tới dòng model kế tiếp. Chưa đo với nhiều phiên agent thật cùng ghi nhanh.
 
 ## Ngủ qua đêm, 2026-12-31
 
