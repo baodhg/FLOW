@@ -145,7 +145,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
 | `src/monitor.rs` | Lấy mẫu CPU, RAM, swap, áp lực bộ nhớ và mạng trên macOS |
-| `src/app_usage.rs` | Đọc CPU, RAM, mạng của tiến trình rồi gộp theo ứng dụng |
+| `src/device.rs` | Đọc nhiệt độ, ổ trong máy và kết nối mạng trên macOS |
+| `src/app_usage.rs` | Đọc CPU, RAM, ổ đĩa, mạng của tiến trình rồi gộp theo ứng dụng |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
 | `src/git.rs` | Liệt kê repo và worktree, đọc trạng thái/diff, tạo/xoá worktree qua lệnh Git đã cách ly |
 | `src/git_ignore.rs` | Thêm tệp vào `.gitignore`, bỏ track, trả lại khi luật khác thắng |

@@ -3,6 +3,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
+use libproc::pid_rusage::{RUsageInfoV2, pidrusage};
 use serde::{Deserialize, Serialize};
 
 use crate::monitor::Rates;
@@ -18,6 +19,7 @@ const OWN_PROGRAMS: [&str; 2] = ["flow-local", "flow-desk"];
 pub enum Metric {
     Cpu,
     Memory,
+    Disk,
     Network,
 }
 
@@ -26,7 +28,7 @@ pub struct AppUsage {
     pub name: String,
     pub processes: usize,
     pub value: f64,
-    pub network: Option<Rates>,
+    pub rates: Option<Rates>,
     pub members: Vec<AppProcess>,
 }
 
@@ -41,6 +43,7 @@ pub struct AppProcess {
 pub struct AppList {
     pub apps: Vec<AppUsage>,
     pub total: usize,
+    pub unreadable: usize,
     pub measuring: bool,
 }
 
@@ -55,7 +58,8 @@ type Transfers = HashMap<u32, (u64, u64)>;
 
 #[derive(Default)]
 pub struct AppReader {
-    previous: Option<(Instant, Transfers)>,
+    network: Option<(Instant, Transfers)>,
+    disk: Option<(Instant, Transfers)>,
 }
 
 impl AppReader {
@@ -77,6 +81,23 @@ impl AppReader {
                 }
                 Ok(group(&processes, &values))
             }
+            Metric::Disk => {
+                let transfers: Transfers = processes
+                    .keys()
+                    .filter_map(|pid| {
+                        let used = pidrusage::<RUsageInfoV2>(i32::try_from(*pid).ok()?).ok()?;
+                        Some((
+                            *pid,
+                            (used.ri_diskio_bytesread, used.ri_diskio_byteswritten),
+                        ))
+                    })
+                    .collect();
+                let unreadable = processes.len() - transfers.len();
+                Ok(AppList {
+                    unreadable,
+                    ..rates(&mut self.disk, &processes, Instant::now(), transfers)
+                })
+            }
             Metric::Network => {
                 let transfers = parse_transfers(&output(
                     "/usr/bin/nettop",
@@ -92,51 +113,61 @@ impl AppReader {
                         "bytes_in,bytes_out",
                     ],
                 )?);
-                Ok(self.network(&processes, Instant::now(), transfers))
+                Ok(rates(
+                    &mut self.network,
+                    &processes,
+                    Instant::now(),
+                    transfers,
+                ))
             }
         }
     }
+}
 
-    fn network(&mut self, processes: &Processes, now: Instant, transfers: Transfers) -> AppList {
-        let Some((before, previous)) = self.previous.replace((now, transfers.clone())) else {
-            return AppList {
-                apps: Vec::new(),
-                total: 0,
-                measuring: true,
-            };
+fn rates(
+    last: &mut Option<(Instant, Transfers)>,
+    processes: &Processes,
+    now: Instant,
+    transfers: Transfers,
+) -> AppList {
+    let Some((before, previous)) = last.replace((now, transfers.clone())) else {
+        return AppList {
+            apps: Vec::new(),
+            total: 0,
+            unreadable: 0,
+            measuring: true,
         };
-        let seconds = now.duration_since(before).as_secs_f64();
-        let mut rates: HashMap<String, Rates> = HashMap::new();
-        let mut values = HashMap::new();
-        for (pid, (received, sent)) in transfers {
-            let Some(last) = previous.get(&pid) else {
-                continue;
-            };
-            let (Some(received), Some(sent)) =
-                (received.checked_sub(last.0), sent.checked_sub(last.1))
-            else {
-                continue;
-            };
-            if received + sent == 0 || seconds == 0.0 {
-                continue;
-            }
-            let (received, sent) = (received as f64 / seconds, sent as f64 / seconds);
-            if let Some(name) = app_name(processes, pid) {
-                let total = rates.entry(name).or_insert(Rates {
-                    received: 0.0,
-                    sent: 0.0,
-                });
-                total.received += received;
-                total.sent += sent;
-                values.insert(pid, received + sent);
-            }
+    };
+    let seconds = now.duration_since(before).as_secs_f64();
+    let mut rates: HashMap<String, Rates> = HashMap::new();
+    let mut values = HashMap::new();
+    for (pid, (received, sent)) in transfers {
+        let Some(last) = previous.get(&pid) else {
+            continue;
+        };
+        let (Some(received), Some(sent)) = (received.checked_sub(last.0), sent.checked_sub(last.1))
+        else {
+            continue;
+        };
+        if received + sent == 0 || seconds == 0.0 {
+            continue;
         }
-        let mut list = group(processes, &values);
-        for app in &mut list.apps {
-            app.network = rates.get(&app.name).copied();
+        let (received, sent) = (received as f64 / seconds, sent as f64 / seconds);
+        if let Some(name) = app_name(processes, pid) {
+            let total = rates.entry(name).or_insert(Rates {
+                received: 0.0,
+                sent: 0.0,
+            });
+            total.received += received;
+            total.sent += sent;
+            values.insert(pid, received + sent);
         }
-        list
     }
+    let mut list = group(processes, &values);
+    for app in &mut list.apps {
+        app.rates = rates.get(&app.name).copied();
+    }
+    list
 }
 
 fn output(program: &str, args: &[&str]) -> Result<String> {
@@ -157,7 +188,7 @@ fn group(processes: &Processes, values: &HashMap<u32, f64>) -> AppList {
             name,
             processes: 0,
             value: 0.0,
-            network: None,
+            rates: None,
             members: Vec::new(),
         });
         app.processes += 1;
@@ -180,6 +211,7 @@ fn group(processes: &Processes, values: &HashMap<u32, f64>) -> AppList {
     AppList {
         apps,
         total,
+        unreadable: 0,
         measuring: false,
     }
 }
@@ -340,18 +372,23 @@ mod tests {
     fn mạng_theo_ứng_dụng_cần_hai_lần_đọc_và_bỏ_bộ_đếm_bị_đặt_lại() {
         let processes = parse_processes(LISTING);
         let start = Instant::now();
-        let mut reader = AppReader::default();
+        let mut last = None;
         let first = parse_transfers(
             ",bytes_in,bytes_out,\nOrca.10,100,50,\nOrca Helper.11,0,0,\n2.1.355.30,900,900,\n",
         );
-        assert!(reader.network(&processes, start, first).measuring);
+        assert!(rates(&mut last, &processes, start, first).measuring);
         let second = parse_transfers(
             ",bytes_in,bytes_out,\nOrca.10,300,50,\nOrca Helper.11,0,20,\n2.1.355.30,5,5,\n",
         );
-        let list = reader.network(&processes, start + Duration::from_secs(2), second);
+        let list = rates(
+            &mut last,
+            &processes,
+            start + Duration::from_secs(2),
+            second,
+        );
         assert_eq!(named(&list), [("Orca", 2, 110.0)]);
         assert_eq!(
-            list.apps[0].network,
+            list.apps[0].rates,
             Some(Rates {
                 received: 100.0,
                 sent: 10.0
@@ -360,11 +397,14 @@ mod tests {
     }
 
     #[test]
-    fn đọc_được_cả_ba_chỉ_số_trên_máy_thật() {
+    fn đọc_được_cả_bốn_chỉ_số_trên_máy_thật() {
         let mut reader = AppReader::default();
         for metric in [Metric::Cpu, Metric::Memory] {
             assert!(!reader.read(metric).unwrap().apps.is_empty());
         }
-        assert!(reader.read(Metric::Network).unwrap().measuring);
+        for metric in [Metric::Disk, Metric::Network] {
+            assert!(reader.read(metric).unwrap().measuring);
+        }
+        assert!(!reader.read(Metric::Disk).unwrap().measuring);
     }
 }

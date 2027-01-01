@@ -404,6 +404,13 @@ fn bảng_tài_nguyên_không_đọc_được_mã_còn_cửa_sổ_chính_chỉ_�
     );
     let apps = from_panel("resource_apps", json!({ "metric": "cpu" })).unwrap();
     assert!(apps["total"].as_u64().unwrap() > 0);
+    let device = from_panel("resource_device", json!({ "metric": "disk" })).unwrap();
+    assert!(device["drive"].is_object() && device["link"].is_null());
+    assert!(from_panel("fit_resources", json!({ "height": 500.0 })).is_ok());
+    assert!(
+        desk.call("fit_resources", json!({ "height": 500.0 }))
+            .is_err()
+    );
     assert!(from_panel("read_file", json!({ "path": "a.ts" })).is_err());
     assert!(from_panel("current_folder", json!({})).is_err());
     let day = desk.call("resources", json!({ "span": "day" })).unwrap();

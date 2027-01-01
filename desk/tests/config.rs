@@ -106,6 +106,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-resume-past-session",
                 "allow-resources",
                 "allow-resource-apps",
+                "allow-resource-device",
                 "allow-read-update-settings",
                 "allow-check-for-updates",
                 "allow-set-update-checks",
@@ -182,7 +183,9 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
             "resources",
             BTreeSet::from([
                 "allow-close-resources",
+                "allow-fit-resources",
                 "allow-resource-apps",
+                "allow-resource-device",
                 "allow-resources",
             ]),
         ),

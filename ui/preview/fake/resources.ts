@@ -39,12 +39,15 @@ function resources(span: Span): Resources {
   });
   return {
     interval_seconds: TICK,
+    refresh_seconds: 1,
     span_seconds: seconds,
     step_seconds: step,
     newest_at: newest * 1000,
     facts: { load: [3.42, 2.91, 2.4], booted_at: now - 3.2 * 86400, volume: { total: 994_662_584_320, free: 312_000_000_000 } },
     samples,
+    current: sampleAt(now, 0),
     pressure: "normal",
+    pressure_percent: 26,
     core_groups: [
       { kind: "efficiency", cores: [0, 1, 2, 3, 4, 5] },
       { kind: "performance", cores: [6, 7, 8, 9] },
@@ -56,17 +59,23 @@ const NAMES = ["Example Editor", "Example Browser", "FLOW", "Example Mail", "Exa
 
 function apps(metric: Metric): AppList {
   const now = Date.now() / 1000;
-  const scale = { cpu: 60, memory: 4 * GIB, network: 8e5 }[metric];
+  const scale = { cpu: 60, memory: 4 * GIB, disk: 6e6, network: 8e5 }[metric];
   const list = NAMES.map((name, index) => {
     const value = (scale / (index + 1)) * wave(now + index * 11, 9, 0.4, 1);
     const members = Array.from({ length: (index % 3) + 1 }, (_, part) => ({ name: `${name} Helper`, pid: 400 + index * 10 + part, value: value / ((index % 3) + 1) }));
-    return { name, processes: members.length, value, network: metric === "network" ? { sent: value * 0.3, received: value * 0.7 } : null, members };
+    return { name, processes: members.length, value, rates: metric === "network" || metric === "disk" ? { sent: value * 0.3, received: value * 0.7 } : null, members };
   });
-  return { apps: list.sort((one, other) => other.value - one.value), total: 41, measuring: false };
+  return { apps: list.sort((one, other) => other.value - one.value), total: 41, unreadable: metric === "disk" ? 212 : 0, measuring: false };
 }
 
 export const handlers: Record<string, Handler> = {
   resources: ({ span }) => resources(span as Span),
   resource_apps: ({ metric }) => apps(metric as Metric),
+  resource_device: () => ({
+    processor_temperature: 47.2,
+    drive: { name: "Example SSD", read: 6.3e12, written: 5.13e12, temperature: 41, health: 100, is_verified: true },
+    link: { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: "02:00:00:00:00:01", addresses: ["192.0.2.7", "2001:db8::1"], received: 11.66e9, sent: 3.02e9 },
+  }),
+  fit_resources: () => null,
   close_resources: () => null,
 };

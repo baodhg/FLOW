@@ -4,10 +4,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use flow_local::app_usage::{AppList, AppReader, Metric};
+use flow_local::device::{self, Device};
 use flow_local::error::{Error, ErrorCode};
 use flow_local::monitor::{
-    CoreGroup, Counter, Cpu, DiskRates, Facts, Gpu, History, MemoryUse, Pressure, Rates, Sampler,
-    Span, core_groups, pressure,
+    CoreGroup, Counter, Cpu, DiskRates, Facts, Gpu, History, MemoryUse, Pressure, Rates, Sample,
+    Sampler, Span, average, core_groups, pressure, pressure_percent,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -16,6 +17,7 @@ use crate::answer::{Answer, answer};
 use crate::menu_bar::{self, MenuBar, OnClick};
 
 const INTERVAL: Duration = Duration::from_secs(2);
+const OPEN_INTERVAL: Duration = Duration::from_secs(1);
 const TICKS_PER_PRESSURE: usize = 5;
 const TICKS_PER_FACTS: usize = 5;
 const TICKS_PER_UNWATCHED_COUNTER: usize = 5;
@@ -32,7 +34,10 @@ pub struct Monitor {
 #[derive(Default)]
 struct Latest {
     history: History,
+    current: Option<Sample>,
+    is_open: bool,
     pressure: Option<Pressure>,
+    pressure_percent: Option<u8>,
     core_groups: Vec<CoreGroup>,
     facts: Facts,
 }
@@ -40,12 +45,15 @@ struct Latest {
 #[derive(Debug, Serialize)]
 pub struct Resources {
     pub interval_seconds: u64,
+    pub refresh_seconds: u64,
     pub span_seconds: u64,
     pub step_seconds: u64,
     pub newest_at: Option<u64>,
     pub facts: Facts,
     pub samples: Vec<TimedSample>,
+    pub current: Option<TimedSample>,
     pub pressure: Option<Pressure>,
+    pub pressure_percent: Option<u8>,
     pub core_groups: Vec<CoreGroup>,
 }
 
@@ -57,6 +65,22 @@ pub struct TimedSample {
     pub network: Option<Rates>,
     pub gpu: Option<Gpu>,
     pub disk: Option<DiskRates>,
+}
+
+impl TimedSample {
+    fn new(sample: Sample, now: SystemTime) -> Self {
+        Self {
+            age_seconds: now
+                .duration_since(sample.at)
+                .unwrap_or_default()
+                .as_secs_f64(),
+            cpu: sample.cpu,
+            memory: sample.memory,
+            network: sample.network,
+            gpu: sample.gpu,
+            disk: sample.disk,
+        }
+    }
 }
 
 impl Monitor {
@@ -82,24 +106,20 @@ pub fn resources(span: Option<Span>, monitor: State<'_, Monitor>) -> Resources {
             .and_then(|sample| sample.at.duration_since(UNIX_EPOCH).ok())
             .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok()),
         interval_seconds: INTERVAL.as_secs(),
+        refresh_seconds: interval(latest.is_open).as_secs(),
         span_seconds: span.length().as_secs(),
         step_seconds: span.step().as_secs(),
         facts: latest.facts.clone(),
         samples: samples
             .into_iter()
-            .map(|sample| TimedSample {
-                age_seconds: now
-                    .duration_since(sample.at)
-                    .unwrap_or_default()
-                    .as_secs_f64(),
-                cpu: sample.cpu,
-                memory: sample.memory,
-                network: sample.network,
-                gpu: sample.gpu,
-                disk: sample.disk,
-            })
+            .map(|sample| TimedSample::new(sample, now))
             .collect(),
+        current: latest
+            .current
+            .clone()
+            .map(|sample| TimedSample::new(sample, now)),
         pressure: latest.pressure,
+        pressure_percent: latest.pressure_percent,
         core_groups: latest.core_groups.clone(),
     }
 }
@@ -111,6 +131,18 @@ pub fn resource_apps(metric: Metric, monitor: State<'_, Monitor>) -> Answer<AppL
             Error::new(
                 ErrorCode::Internal,
                 format!("cannot list applications: {error:#}"),
+            )
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn resource_device(metric: Metric) -> Answer<Device> {
+    answer("resource_device", |_| {
+        device::read(metric).map_err(|error| {
+            Error::new(
+                ErrorCode::Internal,
+                format!("cannot read the device: {error:#}"),
             )
         })
     })
@@ -134,29 +166,45 @@ pub fn start<R: Runtime>(
             let mut resources = crate::agents::ResourceSampler::default();
             let mut models = crate::agents::ModelSync::default();
             let mut tick = 0;
-            while next_sample(&waits, INTERVAL) {
+            let mut is_open = false;
+            let mut pending = Vec::new();
+            while next_sample(&waits, interval(is_open)) {
                 let is_watched = is_watched(*held(&monitor.read_at), Instant::now());
                 let sample = sampler.read(counter_at(tick, is_watched));
                 let facts = (tick % TICKS_PER_FACTS == 0).then(|| sampler.facts());
-                let is_open = is_panel_open(&app);
-                let level = (is_open || tick % TICKS_PER_PRESSURE == 0).then(pressure);
+                is_open = is_panel_open(&app);
+                let level = (is_open || tick % TICKS_PER_PRESSURE == 0)
+                    .then(|| (pressure(), pressure_percent()));
                 tick += 1;
-                let cpu = sample.cpu.as_ref().map(|cpu| cpu.user + cpu.system);
+                pending.push(sample.clone());
+                let kept = is_step_over(pending.len(), is_open)
+                    .then(|| average(&std::mem::take(&mut pending)))
+                    .flatten();
                 let faces = {
                     let mut latest = held(&monitor.latest);
-                    if let Some(level) = level {
+                    latest.is_open = is_open;
+                    if let Some((level, percent)) = level {
                         latest.pressure = level;
+                        latest.pressure_percent = percent;
                     }
                     if let Some(facts) = facts {
                         latest.facts = facts;
                     }
-                    let faces = menu_bar::read(&sample, latest.pressure);
-                    latest.history.push(sample);
+                    let faces = menu_bar::read(&sample, latest.facts.volume, latest.pressure);
+                    latest.current = Some(sample);
+                    if let Some(kept) = &kept {
+                        latest.history.push(kept.clone());
+                    }
                     faces
                 };
-                agents.supervisor.observe_load(cpu, level.flatten());
-                resources.update(&agents.supervisor);
-                models.update(&agents.supervisor, &resources);
+                if let Some(kept) = &kept {
+                    let cpu = kept.cpu.as_ref().map(|cpu| cpu.user + cpu.system);
+                    agents
+                        .supervisor
+                        .observe_load(cpu, level.and_then(|(level, _)| level));
+                    resources.update(&agents.supervisor);
+                    models.update(&agents.supervisor, &resources);
+                }
                 if let Err(error) = bar.show(faces) {
                     eprintln!("Resource menu update failed: {error}");
                     break;
@@ -188,6 +236,14 @@ fn counter_at(tick: usize, is_watched: bool) -> Option<Counter> {
         tick % TICKS_PER_UNWATCHED_COUNTER
     };
     [Counter::Gpu, Counter::Disk].get(turn).copied()
+}
+
+fn interval(is_open: bool) -> Duration {
+    if is_open { OPEN_INTERVAL } else { INTERVAL }
+}
+
+fn is_step_over(pending: usize, is_open: bool) -> bool {
+    !is_open || pending as u64 * OPEN_INTERVAL.as_secs() >= INTERVAL.as_secs()
 }
 
 fn next_sample(waits: &mpsc::Receiver<()>, interval: Duration) -> bool {
@@ -235,6 +291,15 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn bảng_mở_thì_đo_mỗi_giây_nhưng_lịch_sử_vẫn_hai_giây_một_điểm() {
+        assert_eq!(interval(true), Duration::from_secs(1));
+        assert_eq!(interval(false), INTERVAL);
+        assert!(!is_step_over(1, true));
+        assert!(is_step_over(2, true));
+        assert!(is_step_over(1, false));
     }
 
     #[test]
