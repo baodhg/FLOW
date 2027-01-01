@@ -95,6 +95,10 @@ impl<'a> SearchQuery<'a> {
         }
     }
 
+    pub fn terms(&self) -> &[String] {
+        &self.wanted
+    }
+
     pub fn added_terms(&self) -> &[String] {
         &self.wanted[self.expanded_count..]
     }
