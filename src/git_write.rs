@@ -120,29 +120,58 @@ enum Direction {
 
 pub fn changes(worktree: &Path) -> Result<Changes> {
     let top = top_of(worktree)?;
+    let index = read(
+        &top,
+        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+    )?;
+    let index = Path::new(index.trim_end_matches('\n'));
     let started = Instant::now();
-    let mut before = Listing::read(&top)?;
-    let mut attempt = 1;
-    loop {
-        let found = changes_at(worktree, &before);
-        let after = Listing::read(&top)?;
-        let is_settled = after == before;
-        if is_settled || attempt == READINGS || started.elapsed() > READING_PATIENCE {
-            return found.map(|found| Changes {
+    let mut before = Listing::read(&top, index)?;
+    retry_snapshot(
+        || {
+            let place = placement(&before.entries);
+            let found = changes_at(worktree, &before, &place);
+            let after = Listing::read(&top, index)?;
+            let same_index = before.index == after.index && after.index == index_stamp(index)?;
+            let is_settled = same_index && after == before;
+            let latest = placement(&after.entries);
+            let same_staged = same_index
+                && place.head == latest.head
+                && place.branch == latest.branch
+                && before.pending == after.pending
+                && latest.conflicts.is_empty();
+            before = after;
+            let found = found.map(|found| Changes {
                 is_settled,
+                staged_revision: found.staged_revision.filter(|_| same_staged),
                 ..found
             });
+            Ok((found, is_settled))
+        },
+        || started.elapsed(),
+    )?
+}
+
+fn retry_snapshot<T>(
+    mut read: impl FnMut() -> Result<(T, bool)>,
+    elapsed: impl Fn() -> Duration,
+) -> Result<T> {
+    let mut attempt = 1;
+    loop {
+        let (found, is_settled) = read()?;
+        if is_settled || attempt == READINGS || elapsed() > READING_PATIENCE {
+            return Ok(found);
         }
-        before = after;
         attempt += 1;
     }
 }
 
-fn changes_at(worktree: &Path, listing: &Listing) -> Result<Changes> {
+fn changes_at(worktree: &Path, listing: &Listing, place: &Placement) -> Result<Changes> {
     thread::scope(|scope| {
         let staged = scope.spawn(|| {
-            let revision = staged_revision(worktree, None)?;
-            let sides = ["--cached", head_or_empty(worktree)];
+            let head = place.head.as_deref().unwrap_or(EMPTY_TREE);
+            let revision = revision_at(worktree, None, &format!("{head}\n"))?;
+            let sides = ["--cached", head];
             Result::Ok((
                 revision,
                 diff_between(worktree, "HEAD", "HEAD", &sides, false)?,
@@ -152,7 +181,6 @@ fn changes_at(worktree: &Path, listing: &Listing) -> Result<Changes> {
         let secrets = scope.spawn(|| exposed_secrets(worktree));
         let is_pushed = is_pushed(worktree)?;
         let rebasing = rebased_branch(worktree);
-        let place = placement(&listing.entries);
         let (revision, staged) = finish(staged)?;
         Ok(Changes {
             is_pushed,
@@ -163,12 +191,12 @@ fn changes_at(worktree: &Path, listing: &Listing) -> Result<Changes> {
             unstaged: finish(unstaged)?,
             stamps: listing.unstaged_stamps(),
             secrets: finish(secrets)?,
-            branch: place.branch,
-            head: place.head,
-            upstream: place.upstream,
+            branch: place.branch.clone(),
+            head: place.head.clone(),
+            upstream: place.upstream.clone(),
             ahead: place.ahead,
             behind: place.behind,
-            conflicts: place.conflicts,
+            conflicts: place.conflicts.clone(),
             is_settled: false,
         })
     })
@@ -214,19 +242,22 @@ fn placement(entries: &[Entry]) -> Placement {
 
 #[derive(PartialEq)]
 struct Listing {
+    index: Option<String>,
     entries: Vec<Entry>,
     stamps: Vec<Option<String>>,
     pending: Option<Pending>,
 }
 
 impl Listing {
-    fn read(top: &Path) -> Result<Self> {
+    fn read(top: &Path, index: &Path) -> Result<Self> {
+        let index = index_stamp(index)?;
         let entries = entries(top)?;
         let stamps = entries
             .iter()
             .map(|entry| entry.path.as_ref().map(|path| stamp(top, path)))
             .collect();
         Ok(Self {
+            index,
             entries,
             stamps,
             pending: pending(top)?,
@@ -287,6 +318,22 @@ fn stamp(top: &Path, path: &str) -> String {
         let head = read(&place, &["rev-parse", "HEAD"]).unwrap_or_default();
         return format!("folder:{}", head.trim_end());
     }
+    metadata_stamp(&found)
+}
+
+fn index_stamp(index: &Path) -> Result<Option<String>> {
+    match index.metadata() {
+        Ok(found) => Ok(Some(metadata_stamp(&found))),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(Error::new(
+            ErrorCode::WorkspaceUnreadable,
+            "cannot read the Git index metadata",
+        )
+        .caused_by(error)),
+    }
+}
+
+fn metadata_stamp(found: &fs::Metadata) -> String {
     [
         found.dev().cast_signed(),
         found.ino().cast_signed(),
@@ -329,10 +376,6 @@ fn is_pushed(worktree: &Path) -> Result<bool> {
         "refs/remotes",
     ];
     Ok(!read(worktree, &args)?.is_empty())
-}
-
-fn staged_revision(worktree: &Path, index: Option<&Path>) -> Result<String> {
-    revision_at(worktree, index, &index_base(worktree)?)
 }
 
 fn index_base(worktree: &Path) -> Result<String> {
@@ -1379,4 +1422,31 @@ fn starts(header: &[u8]) -> Option<[usize; 2]> {
         digits.split(',').next()?.parse().ok()
     });
     Some([sides.next()??, sides.next()??])
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+
+    #[test]
+    fn hết_ngân_sách_thì_trả_đúng_bản_đọc_cuối() {
+        let try_read = |settles_at, elapsed| {
+            let mut attempts = 0;
+            retry_snapshot(
+                || {
+                    attempts += 1;
+                    let is_settled = settles_at == Some(attempts);
+                    Ok(((attempts, is_settled), is_settled))
+                },
+                || elapsed,
+            )
+            .unwrap()
+        };
+        assert_eq!(try_read(Some(2), READING_PATIENCE), (2, true));
+        assert_eq!(try_read(None, Duration::ZERO), (3, false));
+        assert_eq!(
+            try_read(None, READING_PATIENCE + Duration::from_nanos(1)),
+            (1, false),
+        );
+    }
 }

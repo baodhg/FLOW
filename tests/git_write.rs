@@ -927,7 +927,7 @@ fn agent_commit_giữa_lúc_đọc_thì_mọi_phần_cùng_một_thời_điểm(
     let repo = Repo::new();
     repo.write("a.txt", "agent\n");
     repo.git(&["add", "a.txt"]);
-    let once = "if mkdir ../done 2>/dev/null; then sleep 0.4; git commit -qm agent; fi";
+    let once = "if mkdir ../done 2>/dev/null; then git commit -qm agent || exit; fi";
     let read = changes_while(
         &repo,
         "agent_commit_giữa_lúc_đọc_thì_mọi_phần_cùng_một_thời_điểm",
@@ -937,6 +937,31 @@ fn agent_commit_giữa_lúc_đọc_thì_mọi_phần_cùng_một_thời_điểm(
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "agent");
     assert_eq!(read["head"], repo.git(&["rev-parse", "HEAD"]).trim());
     assert_eq!(read["is_settled"], true);
+    assert_eq!(
+        read,
+        serde_json::to_value(changes(&repo.root).unwrap()).unwrap()
+    );
+}
+
+#[test]
+fn agent_stage_và_sửa_tệp_giữa_lúc_đọc_thì_diff_khớp_các_bản_mới() {
+    if is_reader() {
+        return;
+    }
+    let repo = Repo::new();
+    repo.write("a.txt", "agent\n");
+    let once = "if mkdir ../done 2>/dev/null; then git add a.txt && echo more >> a.txt || exit; fi";
+    let read = changes_while(
+        &repo,
+        "agent_stage_và_sửa_tệp_giữa_lúc_đọc_thì_diff_khớp_các_bản_mới",
+        "--raw",
+        once,
+    );
+    assert_eq!(read["is_settled"], true);
+    assert_eq!(repo.staged("a.txt"), "agent\n");
+    assert_eq!(repo.text("a.txt"), "agent\nmore\n");
+    assert_eq!(read["staged"]["files"][0]["path"], "a.txt");
+    assert_eq!(read["unstaged"]["files"][0]["path"], "a.txt");
     assert_eq!(
         read,
         serde_json::to_value(changes(&repo.root).unwrap()).unwrap()
@@ -957,7 +982,68 @@ fn agent_ghi_không_ngừng_thì_trả_bản_cuối_và_nói_là_chưa_yên() {
         "echo more >> a.txt",
     );
     assert_eq!(read["is_settled"], false);
+    assert_eq!(read["staged_revision"], repo.revision());
     assert_eq!(read["unstaged"]["files"][0]["path"], "a.txt");
+    assert!(changes(&repo.root).unwrap().is_settled);
+}
+
+#[test]
+fn index_đổi_rồi_trở_lại_thì_không_ghép_diff_khác_với_mã_stage() {
+    if is_reader() {
+        return;
+    }
+    let repo = Repo::new();
+    repo.write("a.txt", "shown\n");
+    repo.git(&["add", "a.txt"]);
+    repo.write("b.txt", "temporary\n");
+    let original = repo.git(&["rev-parse", ":a.txt"]);
+    let temporary = repo.git(&["hash-object", "-w", "b.txt"]);
+    let once = format!(
+        r#"case " $* " in
+        *" --cached "*)
+            if mkdir ../done 2>/dev/null; then
+                git update-index --cacheinfo 100644,{},a.txt || exit
+                git "$@"
+                result=$?
+                git update-index --cacheinfo 100644,{},a.txt || exit
+                exit "$result"
+            fi
+            ;;
+        esac"#,
+        temporary.trim(),
+        original.trim()
+    );
+    let read = changes_while(
+        &repo,
+        "index_đổi_rồi_trở_lại_thì_không_ghép_diff_khác_với_mã_stage",
+        "--unified=3",
+        &once,
+    );
+    assert!(repo.root.join("../done").is_dir());
+    assert_eq!(repo.staged("a.txt"), "shown\n");
+    assert_eq!(read["is_settled"], true);
+    assert_eq!(
+        read,
+        serde_json::to_value(changes(&repo.root).unwrap()).unwrap()
+    );
+}
+
+#[test]
+fn agent_stage_không_ngừng_thì_không_cấp_mã_để_ghi() {
+    if is_reader() {
+        return;
+    }
+    let repo = Repo::new();
+    repo.write("a.txt", "agent\n");
+    let read = changes_while(
+        &repo,
+        "agent_stage_không_ngừng_thì_không_cấp_mã_để_ghi",
+        "--raw",
+        "echo more >> a.txt && git add a.txt || exit",
+    );
+    assert_eq!(read["is_settled"], false);
+    assert!(read["staged_revision"].is_null(), "{read}");
+    assert_eq!(read["staged"]["files"][0]["path"], "a.txt");
     assert!(changes(&repo.root).unwrap().is_settled);
 }
 

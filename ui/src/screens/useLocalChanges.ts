@@ -155,11 +155,15 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     if (["continue", "skip", "abort"].includes(action.kind)) remember({ undoables: memory.undoables.filter((item) => !("isResolve" in item)) });
     if (restore) remember({ undoables: [...memory.undoables, restore] });
   }, action?.kind === "push" || action?.kind === "fetch" ? "remote" : "both");
+  const stagedRevision = () => {
+    if (latest?.staged_revision) return latest.staged_revision;
+    throw new Error(t(latest?.is_settled === false ? "filesStillChanging" : "filesStillInConflict"));
+  };
   const commit = async (picks: ChangePick[] = [], { amend = false, next }: CommitPlan = {}) => {
     let made: string | undefined;
     const isDone = await write(async () => {
-      if (!latest?.staged_revision) throw new Error(t("filesStillInConflict"));
-      const { branch, staged_revision: revision } = latest;
+      const revision = stagedRevision();
+      const branch = latest?.branch ?? null;
       made = await landing(() => commitChanges(worktree, memory.message, branch, revision, picks, amend), () => remember({ message: "", unread: [] }));
     }, amend ? "both" : "files");
     if (!isDone || !next) return isDone;
@@ -190,11 +194,7 @@ export function useLocalChanges(worktree: string, place: string, version: unknow
     dismiss: () => setWaiting(undefined),
     act,
     stage: (picks) => write(() => stageChanges(worktree, picks)),
-    unstage: (picks) => write(() => {
-      if (!latest?.staged_revision) throw new Error(t("filesStillInConflict"));
-      if (!latest.is_settled) throw new Error("Changes are still moving. Refresh before unstaging.");
-      return unstageChanges(worktree, picks, latest.staged_revision);
-    }),
+    unstage: (picks) => write(() => unstageChanges(worktree, picks, stagedRevision())),
     discardPicks: (picks) => write(async () => {
       const id = await discardChanges(worktree, picks);
       remember({ undoables: [...memory.undoables, { id, paths: picks.map(({ path }) => path) }] });

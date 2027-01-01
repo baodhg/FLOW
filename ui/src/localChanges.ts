@@ -120,8 +120,9 @@ export function foreignStaged(id: number, staged: ReadFile[], unstaged: ReadFile
   return [...foreign.map(({ file }) => file.path), ...unread];
 }
 
-export function commitBlocker({ staged, staged_revision, conflicts }: LocalChanges, message: string, isOwn = false): string | undefined {
+export function commitBlocker({ staged, staged_revision, conflicts, is_settled }: LocalChanges, message: string, isOwn = false): string | undefined {
   if (conflicts.length > 0) return t("filesStillInConflict");
+  if (is_settled === false && staged_revision === null) return t("filesStillChanging");
   if (staged_revision === null || (!isOwn && staged.files.length + staged.omitted.length === 0)) return t("noStagedFiles");
   if (!message.trim()) return t("noCommitMessage");
 }
@@ -144,8 +145,9 @@ export interface CommitChoice {
   blocker?: string;
 }
 
-const amendBlocker = ({ staged, conflicts, head, pending, is_pushed }: LocalChanges, message: string, isOwn: boolean) => {
+const amendBlocker = ({ staged, conflicts, head, pending, is_pushed, is_settled, staged_revision }: LocalChanges, message: string, isOwn: boolean) => {
   if (conflicts.length > 0) return t("filesStillInConflict");
+  if (is_settled === false && staged_revision === null) return t("filesStillChanging");
   if (pending) return t("mergeOrRebaseInProgress");
   if (head === null) return t("branchHasNoCommits");
   if (is_pushed) return t("lastCommitIsPushed");

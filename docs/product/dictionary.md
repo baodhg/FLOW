@@ -191,7 +191,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `Changes.pending` | chuỗi hoặc null | Việc đang dở: `merge`, `rebase`, `cherry_pick` hoặc `revert` |
 | `Changes.rebasing` | chuỗi hoặc null | Nhánh đang được rebase; khi đó `branch` là null |
 | `Changes.conflicts` | danh sách chuỗi | Tệp còn xung đột |
-| `Changes.is_settled` | boolean | Mọi phần của `Changes` thuộc cùng một thời điểm; false khi cây còn đổi qua ba lượt đọc hoặc quá một giây, khi đó Desk đọc lại |
+| `Changes.is_settled` | boolean | Trạng thái Git, thế hệ index và dấu tệp trước và sau lượt dựng diff trùng nhau; false nếu lần đối chiếu cuối vẫn khác khi hết lượt hoặc hết ngân sách thử lại, khi đó Desk đang hiện sẽ đọc lại |
 | `Conflicts.operation` | chuỗi hoặc null | Như `Changes.pending`; null khi xung đột do pop stash. Lệnh `read_conflicts` trả kèm `agents` theo tệp: mã phiên có dòng ở `current` và `incoming` |
 | `Conflicts.current` | `ConflictEnd` | Bên đang nhận; khi rebase là nhánh đích |
 | `Conflicts.incoming` | `ConflictEnd` | Bên được đưa vào; khi rebase là nhánh đang được rebase |
@@ -213,7 +213,7 @@ Mẫu kiểm tra `tests/support/worktree.rs` dùng cùng một hàm ở cây ch�
 | `ConflictHunk.redacted_lines` | số nguyên | Số dòng đã che; lớn hơn 0 thì không gõ tay được |
 | `HunkSide.first_line` | số nguyên hoặc null | Dòng đầu trong bản của bên đó; null khi bên đó trống hoặc không tìm thấy |
 | `HunkSide.lines` | danh sách chuỗi | Các dòng của bên đó |
-| `Changes.staged_revision` | chuỗi hoặc null | Mã SHA-256 của `HEAD` và nội dung đã stage, gửi lại khi commit; null khi còn xung đột |
+| `Changes.staged_revision` | chuỗi hoặc null | Mã SHA-256 của `HEAD` và nội dung đã stage, gửi lại khi commit; null khi còn xung đột hoặc chưa xác minh được cùng nhánh, HEAD, index và trạng thái thao tác Git |
 | `Changes.staged` | `DiffReport` | Phần đã stage so với `HEAD` |
 | `Changes.unstaged` | `DiffReport` | Phần chưa stage, gồm tệp chưa theo dõi |
 | `Changes.stamps` | bảng đường dẫn → chuỗi | Dấu của từng tệp chưa stage, lấy trước khi đọc diff; trang gửi lại ở `seen` khi stage, bỏ hoặc commit cả tệp |
