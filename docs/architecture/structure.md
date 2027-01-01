@@ -89,6 +89,8 @@ FLOW/
 | `CODE_OF_CONDUCT.md` | Quy tắc ứng xử theo Contributor Covenant 2.1, tiếng Anh |
 | `SECURITY.md` | Cách báo lỗ hổng, tiếng Anh |
 | `Cargo.toml` | Crate lõi, workspace, phiên bản duy nhất cho bốn crate, luật lint dùng chung |
+| `rust-toolchain.toml` | Phiên bản Rust dùng để phát triển và chạy CI |
+| `.nvmrc` | Phiên bản Node.js dùng để phát triển và chạy CI |
 | `Cargo.lock` | Khoá phiên bản thư viện; mọi kiểm tra chạy với `--locked` |
 | `clippy.toml` | Ngoại lệ lint cho test |
 | `LICENSE-MIT` | Giấy phép MIT |
@@ -362,6 +364,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/tsconfig.json` | Luật kiểm kiểu |
 | `ui/bundle.mjs` | Cấu hình esbuild dùng chung cho app, bản xem và bản web |
 | `ui/build.mjs` | Gộp giao diện vào `ui/dist/` bằng esbuild |
+| `ui/nodeVersion.mjs` | Dừng sớm và nêu phiên bản khi Node.js cũ hơn mức cần |
 | `ui/web.mjs` | Chạy Desk trong trình duyệt, cập nhật ngay khi sửa giao diện hoặc lõi |
 | `ui/web/bridge.ts` | Đặt `window.__TAURI__`, gửi lệnh và nhận luồng từ lõi |
 | `ui/web/bridge.test.ts` | Mất luồng thì tự quay lại, bị từ chối thì nhường, bấm nút thì giành chỗ |
@@ -380,6 +383,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/endurance/machine.ts` | Đọc tiến trình, tệp đang mở và Desk nào đang nối tới tiến trình giữ phiên |
 | `ui/endurance/ledger.ts` | Kiểm dòng đếm, phần đã gõ và tổng agent trả lời; không đụng tới máy |
 | `ui/endurance/ledger.test.ts` | Mất dòng, gõ trùng, trả lời sai tổng và thứ tự các kiểu vòng |
+| `ui/web/nodeVersion.test.ts` | Node.js cũ, đúng mức, mới hơn và mức cần không đọc được |
 | `ui/setiIcons.mjs` | Tạo lại `icons.json` từ bản tải về của `jesseweed/seti-ui`; bản đang dùng ở commit `2d6c5e68` |
 | `ui/preview.mjs` | Chạy bản xem trên trình duyệt ở `127.0.0.1` từ `target/ui-preview/`, tự tải lại khi sửa mã |
 | `ui/preview/main.ts` | Gắn Desk giả rồi nạp giao diện thật |

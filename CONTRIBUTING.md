@@ -12,6 +12,8 @@ Found a security problem? Do not open an issue. Follow [SECURITY.md](SECURITY.md
 
 You need Git and Rust 1.100 or later. FLOW is developed on macOS and tested on Ubuntu. Windows is untested.
 
+`rust-toolchain.toml` and `.nvmrc` name the exact versions used for development and CI. `rustup` downloads that Rust version the first time you build, and version managers such as `nvm` and `fnm` read `.nvmrc`. CI also checks that the core and terminal crates compile with the lowest Rust version in `Cargo.toml`. Raise a version in a pull request of its own.
+
 ```sh
 git clone https://github.com/baodhg/FLOW.git
 cd FLOW

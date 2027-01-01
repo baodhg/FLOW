@@ -1,6 +1,9 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { xtermWithFrozenPrototype } from "./frozenPrototype.mjs";
+import { requireNode } from "./nodeVersion.mjs";
+
+requireNode();
 
 export const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 
