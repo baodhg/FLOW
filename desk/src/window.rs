@@ -100,12 +100,20 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         confine(WebviewWindowBuilder::from_config(app, config)?)
             .on_page_load(|window, page| {
                 if page.event() == PageLoadEvent::Started {
-                    on_page_started(window.app_handle());
+                    on_window_loading(window.app_handle());
                 }
             })
             .build()?;
     }
     Ok(())
+}
+
+pub struct PageInBrowser;
+
+pub fn on_window_loading<R: Runtime>(app: &AppHandle<R>) {
+    if app.try_state::<PageInBrowser>().is_none() {
+        on_page_started(app);
+    }
 }
 
 pub fn on_page_started<R: Runtime>(app: &AppHandle<R>) {

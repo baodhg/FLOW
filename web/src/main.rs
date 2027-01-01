@@ -12,7 +12,7 @@ use flow_desk::companion;
 use flow_desk::window::{Confirmation, MAIN, ask_to_save};
 use flow_web::door::Door;
 use flow_web::outbox::Outbox;
-use flow_web::page::{DeskPage, come_forward, context, policy, step_back};
+use flow_web::page::{DeskPage, come_forward, context, in_browser, policy, step_back};
 use flow_web::server::Server;
 use serde::Deserialize;
 use serde_json::Value;
@@ -55,7 +55,7 @@ fn run(ui: PathBuf, port: u16, folder: Option<PathBuf>) -> Result<(), Box<dyn Er
     let policy = policy(&mut context).ok_or("Desk has no content policy")?;
     let outbox = Arc::new(Outbox::default());
     let sent = Arc::clone(&outbox);
-    let builder = tauri::Builder::default()
+    let builder = in_browser(tauri::Builder::default())
         .channel_interceptor(move |page, channel, index, body| {
             let is_main = page.label() == MAIN;
             if is_main {

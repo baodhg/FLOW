@@ -1,18 +1,19 @@
 use std::path::Path;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use flow_desk::folder::Selection;
 use flow_desk::search_path::SearchPath;
 use flow_desk::settings::SettingsFile;
 use flow_desk::terminals::Terminals;
-use flow_desk::window::Confirmation;
+use flow_desk::window::{self, Confirmation};
 use flow_web::outbox::{Frames, Outbox, PageId};
-use flow_web::page::{context, deliver, policy};
+use flow_web::page::{context, deliver, in_browser, policy};
 use serde_json::{Value, json};
-use tauri::App;
+use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, mock_builder};
 use tauri::utils::assets::AssetKey;
+use tauri::{App, Manager};
 use tempfile::TempDir;
 
 struct Desk {
@@ -30,7 +31,7 @@ impl Desk {
         let selection = Selection::default();
         selection.choose(home.path()).unwrap();
         let app = flow_desk::configure(
-            mock_builder(),
+            in_browser(mock_builder()),
             selection,
             Terminals::new(None, None),
             SettingsFile::new(home.path().join("settings.json")),
@@ -107,6 +108,36 @@ fn lệnh_còn_xếp_hàng_khi_trang_bị_thay_thì_không_chạy_và_kết_qu�
     assert!(frames.next(Duration::from_millis(300)).is_err());
     call(current);
     assert_eq!(frames.next(Duration::from_secs(10)).unwrap()[4], 2);
+}
+
+#[test]
+fn cửa_sổ_ẩn_tải_xong_muộn_thì_terminal_trên_trình_duyệt_vẫn_nhận_đầu_ra() {
+    let desk = Desk::open();
+    let output = Arc::<Mutex<String>>::default();
+    let received = Arc::clone(&output);
+    let page = Channel::new(move |body| {
+        if let InvokeResponseBody::Raw(bytes) = body {
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            received.lock().unwrap().push_str(&text);
+        }
+        Ok(())
+    });
+    let terminals = desk.app.state::<Terminals>();
+    let id = terminals
+        .open(desk.home.path().into(), None, 24, 80, page)
+        .unwrap();
+    window::on_window_loading(desk.app.handle());
+    terminals.write(id, "echo $((40 + 2))-done\n").unwrap();
+    let begun = Instant::now();
+    while !output.lock().unwrap().contains("42-done") {
+        assert!(
+            begun.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            output.lock().unwrap()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    terminals.close(id).unwrap();
 }
 
 #[test]
