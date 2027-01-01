@@ -150,6 +150,16 @@ cargo test --locked -p flow-terminal --test load -- --ignored --nocapture
 
 It starts six Desks at once for 30 seconds, kills about half of them, and fails if a line, a session or an owner is wrong. It prints memory, open files and delays. Set `FLOW_TERMINAL_LOAD_SECONDS` and `FLOW_TERMINAL_LOAD_DESKS` to change the load. It keeps at most 144 terminals open; stay at six Desks or fewer on macOS, which allows 511 terminals for the whole machine. When it finds a bug, add a small test that always fails without the fix to `terminal/tests/host.rs`, which CI runs. Write the results in [measurements](docs/architecture/measurements.md).
 
+### Resource budget
+
+Before and after a change that runs Git more often, keeps more in memory or looks at more processes, compare the cost with the saved baseline:
+
+```sh
+node .github/scripts/desk_budget.mjs
+```
+
+It takes about four minutes on an otherwise idle Mac, uses only temporary repositories, and is not part of CI. Each measurement runs three times. The command fails and names every value whose best run is more than 10% above the baseline. The baseline holds the middle run of one chip; on another Mac, run `node .github/scripts/desk_budget.mjs save` on the older build first and do not commit that file.
+
 ### The desktop app
 
 `desk/` is the Tauri shell and `ui/` is its React interface. Run the full set above when you touch either folder, or a core function that `desk/` calls. After building the interface, open the app with `cargo run --locked -p flow-desk -- .`.

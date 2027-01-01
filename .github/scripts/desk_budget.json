@@ -1,0 +1,33 @@
+{
+  "chip": "Apple M6",
+  "values": {
+    "git-config-200 entries": 200,
+    "git-config-200 rss_added_kib": 816,
+    "open-files-Codex-1 p50_us": 737,
+    "open-files-Antigravity-1 p50_us": 734,
+    "open-files-Codex-50 p50_us": 701,
+    "open-files-Antigravity-50 p50_us": 692,
+    "open-files-Codex-500 p50_us": 915,
+    "open-files-Antigravity-500 p50_us": 922,
+    "worktrees-1 cpu_ms_per_edit": 92,
+    "worktrees-1 rss_kib": 32288,
+    "worktrees-1 descriptors_peak": 6,
+    "worktrees-1 shown_p50_ms": 510,
+    "worktrees-1 diff_p50_ms": 77,
+    "worktrees-4 cpu_ms_per_edit": 87,
+    "worktrees-4 rss_kib": 34032,
+    "worktrees-4 descriptors_peak": 8,
+    "worktrees-4 shown_p50_ms": 506,
+    "worktrees-4 diff_p50_ms": 63,
+    "worktrees-8 cpu_ms_per_edit": 72,
+    "worktrees-8 rss_kib": 38672,
+    "worktrees-8 descriptors_peak": 11,
+    "worktrees-8 shown_p50_ms": 511,
+    "worktrees-8 diff_p50_ms": 58,
+    "worktrees-16 cpu_ms_per_edit": 62,
+    "worktrees-16 rss_kib": 63088,
+    "worktrees-16 descriptors_peak": 15,
+    "worktrees-16 shown_p50_ms": 517,
+    "worktrees-16 diff_p50_ms": 56
+  }
+}

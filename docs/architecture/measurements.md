@@ -375,12 +375,12 @@ Bảng này ghi giới hạn đang có và phạm vi đo cho #365. Trần nội 
 
 | Việc và bên giữ | Giới hạn hiện có và phạm vi cộng dồn | Khi bận hoặc vượt giới hạn | Bằng chứng còn cần |
 |---|---|---|---|
-| Dò và đọc model, [ModelSync](../../desk/src/agents/supervisor/running_model.rs) | 8 MiB nội dung bản ghi cho toàn bộ phiên trong một nhịp của một Desk. Tệp tên phiên trong luồng Claude đọc tối đa 64 KiB một tệp. Tối đa 1.280 mục duyệt và 1.280 kiểm tra đường dẫn bản ghi Claude mỗi Desk mỗi nhịp. | Phiên chưa đọc kịp hiện giá trị gần nhất chưa xác nhận. Bộ đọc ưu tiên phiên đã chờ. | Có số đo và ca vượt trần bên dưới. |
+| Dò và đọc model, [ModelSync](../../desk/src/agents/supervisor/running_model.rs) | 8 MiB nội dung bản ghi cho toàn bộ phiên trong một nhịp của một Desk. Tệp tên phiên trong luồng Claude đọc tối đa 64 KiB một tệp. Tối đa 1.280 mục duyệt và 1.280 kiểm tra đường dẫn bản ghi Claude mỗi Desk mỗi nhịp. | Phiên chưa đọc kịp hiện giá trị gần nhất chưa xác nhận. Bộ đọc ưu tiên phiên đã chờ. | Có số đo và ca vượt trần bên dưới. Codex và Antigravity không có trần; [số đo](#git-trên-nhiều-cây-cache-cấu-hình-và-tệp-đang-mở-2027-01-01) với 500 tiến trình là khoảng 1 ms mỗi nhịp. |
 | PTY và kênh native, [Session Host client](../../terminal/src/client.rs), [bộ đệm Desk](../../desk/src/terminals.rs) | Tối đa 40 terminal một Host. Tối đa 512 KiB trang chưa hiện trước khi Desk dừng gửi cho terminal đó. Bộ đệm giữ tối đa 2 MiB cuối cho terminal. | Mở thêm Host khi cần. Trang báo số byte đã hiện để tiếp tục gửi. Phần đầu ra bị loại được đếm. | Số đo PTY và áp lực descriptor đã có. Mẫu năm fixture bên dưới chỉ đo bộ đọc model. |
 | Cầu dev Web, [Server](../../web/src/server.rs), [Outbox](../../web/src/outbox.rs) | 64 kết nối đồng thời. Hộp đi của trang có trần 64 MiB cho tin kênh, 128 MiB tổng và tối đa 32 MiB một câu trả lời. Áp dụng cho dev Web trên loopback. | Kết nối quá giới hạn nhận lỗi 503. Hộp đầy ngắt trang và báo. Câu trả lời quá lớn trả lỗi kèm số byte. | Có ca trang đọc chậm và quá giới hạn. Kênh native có cơ chế xác nhận đầu ra riêng. |
 | Hàng chờ khởi chạy, [LaunchQueue](../../desk/src/agents/launch_queue.rs) | Tối đa 64 lượt đang chuẩn bị hoặc chờ. Ngưỡng khởi chạy tới 8 lượt, trong đó ngưỡng model server tới 2. Hướng cấp lượt có xét áp lực và tuổi của yêu cầu. | Hết chỗ hoặc quá 30 giây chờ thì báo lỗi. Lượt bị hủy được lấy khỏi hàng chờ. | Có kiểm hàng chờ, hủy và cấp lượt. Chưa đo hàng chờ này cùng đường dò bản ghi. |
-| Lệnh và I/O Git, [GitTurns](../../desk/src/git_turns.rs), [process](../../src/process.rs) | Một lượt ghi cho phạm vi cây, remote hoặc stash tương ứng, chờ tối đa 5 giây để lấy lượt. Git và gh có trần đầu ra 64 MiB cho mỗi lệnh. | Lượt bị chặn báo thao tác đang giữ chỗ. Vượt trần đầu ra dừng lệnh và báo nguyên nhân. | Chưa có số đo cộng dồn nhiều cây đồng thời thực hiện lệnh và theo dõi tài nguyên. |
-| Liệt kê tệp và cache cấu hình Git, [workspace](../../src/workspace.rs), [process](../../src/process.rs) | Danh sách workspace tối đa 20.000 tệp, đọc theo giới hạn loại tệp. Cache cấu hình Git giữ theo thư mục và dấu các tệp cấu hình được dùng. | Nêu hoặc đếm phần bị loại khỏi danh sách. Cache tải lại khi dấu cấu hình đổi. | Chưa có phép đo tăng trưởng cache của một Desk dùng nhiều repo lâu dài. |
+| Lệnh và I/O Git, [GitTurns](../../desk/src/git_turns.rs), [process](../../src/process.rs) | Một lượt ghi cho phạm vi cây, remote hoặc stash tương ứng, chờ tối đa 5 giây để lấy lượt. Git và gh có trần đầu ra 64 MiB cho mỗi lệnh. | Lượt bị chặn báo thao tác đang giữ chỗ. Vượt trần đầu ra dừng lệnh và báo nguyên nhân. | Có số đo 1, 4, 8 và 16 cây cùng sửa ở [Git trên nhiều cây](#git-trên-nhiều-cây-cache-cấu-hình-và-tệp-đang-mở-2027-01-01). Chưa đo repo lớn hoặc nhiều lệnh ghi cùng lúc. |
+| Liệt kê tệp và cache cấu hình Git, [workspace](../../src/workspace.rs), [process](../../src/process.rs) | Danh sách workspace tối đa 20.000 tệp, đọc theo giới hạn loại tệp. Cache cấu hình Git giữ theo thư mục và dấu các tệp cấu hình được dùng, tối đa 1.024 thư mục. | Nêu hoặc đếm phần bị loại khỏi danh sách. Cache tải lại khi dấu cấu hình đổi. Đầy thì bỏ thư mục lâu không dùng nhất mà không lượt nào đang đọc; lần đọc sau của thư mục đó gọi lại hai lệnh Git. | Có số đo 200 repo và ca vượt trần ở [Git trên nhiều cây](#git-trên-nhiều-cây-cache-cấu-hình-và-tệp-đang-mở-2027-01-01). |
 
 ### Dò bản ghi Claude với năm phiên tổng hợp
 
@@ -405,3 +405,32 @@ Bộ đếm tính mục do trình duyệt thư mục trả về và phép kiểm
 | Dữ liệu tồn đầu ca nội dung và số nhịp đọc hết | 41.943.000 byte, 6 nhịp | 41.943.000 byte, 6 nhịp |
 
 Dò không đọc byte nội dung. Cả hai bản đọc nhiều nhất 8.388.608 byte nội dung trong một nhịp. Các giá trị CPU và RSS tính cả chuẩn bị dữ liệu và bộ chạy test. Mẫu ngắn này chỉ mô tả hai fixture, chưa đo tích hợp Desk, PTY, WebKit, vòng đời thật hoặc ảnh hưởng tới nhà cung cấp.
+
+## Git trên nhiều cây, cache cấu hình và tệp đang mở, 2027-01-01
+
+Đo trên Apple M6, 32 GB, macOS 27.3, Rust 1.100.1, bản debug, máy rảnh, mã của `675f3090` cộng trần cache của thay đổi này. Chỉ dùng repo tạm và agent giả. Chạy lại và so với mốc bằng `node .github/scripts/desk_budget.mjs`. Mỗi ô ghi ba lượt theo thứ tự chạy.
+
+Nhiều cây cùng sửa: mỗi agent giả có một worktree. Cứ 1,5 giây mỗi cây có thêm một tệp 200 dòng, đọc diff của từng cây, sáu vòng. CPU gồm Desk và mọi lệnh Git nó chạy, cả lệnh đọc diff. Độ trễ tính từ lúc ghi tệp xong tới lúc kênh theo dõi báo tệp đó. Số tệp mở là của tiến trình Desk, lấy mẫu mỗi vòng sau khi đọc diff nên có thể sót đỉnh ngắn.
+
+| Cây | CPU mỗi lần sửa (ms) | CPU (% một nhân) | RSS (KiB) | Tệp mở, đỉnh lấy mẫu | Hiện thay đổi, p50 (ms) | p95 (ms) | Đọc diff, p50 (ms) |
+|---:|---|---|---|---|---|---|---|
+| 1 | 85 / 92 / 92 | 5 / 6 / 6 | 32192 / 32288 / 32400 | 6 / 6 / 6 | 532 / 507 / 510 | 1008 / 998 / 992 | 62 / 90 / 77 |
+| 4 | 87 / 64 / 87 | 23 / 17 / 23 | 34032 / 33984 / 34144 | 8 / 8 / 8 | 515 / 499 / 506 | 929 / 993 / 958 | 63 / 58 / 65 |
+| 8 | 84 / 72 / 67 | 45 / 38 / 36 | 38448 / 38672 / 38752 | 10 / 12 / 11 | 511 / 503 / 528 | 997 / 948 / 976 | 77 / 58 / 54 |
+| 16 | 62 / 78 / 61 | 67 / 76 / 65 | 61728 / 63200 / 63088 | 14 / 15 / 15 | 519 / 505 / 517 | 937 / 962 / 988 | 56 / 61 / 56 |
+
+CPU mỗi lần sửa không tăng theo số cây. RSS tính cả bộ chạy test và cộng dồn qua bốn mức trong cùng tiến trình.
+
+Cache cấu hình Git: mở 200 repo nhỏ có cấu hình Git LFS, đọc lại, rồi xoá thư mục. Lần đọc đầu mất 2209 / 2177 / 2243 ms, đọc lại dưới 2 ms, RSS tăng 864 / 784 / 816 KiB. Xoá thư mục xong vẫn còn 200 mục: trước thay đổi này cache chỉ tăng. Nay có trần 1.024 thư mục. Thử trần 128 với 200 repo đọc lần lượt thì mọi lần đọc lại đều phải gọi Git, tổng khoảng 10 giây lúc máy bận, nên trần đặt cao hơn hẳn số cây thường mở.
+
+Tệp đang mở của Codex và Antigravity: một phiên có nhiều tiến trình rảnh, tiến trình cuối mở 1.000 tệp, không tệp nào là bản ghi nên phải duyệt hết. 32 nhịp mỗi lượt.
+
+| Tiến trình | Codex, trung vị (µs) | Codex, lâu nhất (µs) | Antigravity, trung vị (µs) | Antigravity, lâu nhất (µs) |
+|---:|---|---|---|---|
+| 1 | 1065 / 655 / 737 | 2234 / 729 / 980 | 734 / 671 / 746 | 928 / 916 / 1019 |
+| 50 | 701 / 680 / 769 | 891 / 807 / 1054 | 683 / 692 / 770 | 872 / 762 / 1050 |
+| 500 | 905 / 915 / 1086 | 1131 / 1281 / 1454 | 908 / 922 / 1048 | 954 / 940 / 1420 |
+
+Khoảng 1 ms với 500 tiến trình là nhỏ so với nhịp một giây, nên không chia việc này ra nhiều nhịp như Claude. Lượt thăm dò trước đó, khi máy vừa dựng xong, có trung vị tới 4,3 ms và lần lâu nhất 74 ms.
+
+Chưa đo: hàng chờ khởi chạy cùng lúc với đọc bản ghi, cache sau nhiều ngày, agent và bản dựng thật.
