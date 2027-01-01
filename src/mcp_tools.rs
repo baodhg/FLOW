@@ -50,7 +50,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "flow_search",
-        description: "Search approved source files. Pass next_cursor as cursor to continue.",
+        description: "Search approved source files by keyword, not by meaning. Query with a few English terms likely to appear in the code, such as function, type or field names, rather than a full sentence. If no result answers the question, search again with names seen in the results. Pass next_cursor as cursor to continue.",
         schema: schema::<Search>,
         run: search,
     },

@@ -176,6 +176,26 @@ fn bắt_tay_liệt_kê_và_thu_hồi_quyền_trong_cùng_tiến_trình() {
 }
 
 #[test]
+fn mô_tả_công_cụ_tìm_nói_rõ_tìm_theo_từ_khoá_và_khi_nào_tìm_lại() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    grant(&home, &repo, "standard", None);
+    let list = Client::start(&home, &repo).request("tools/list", json!({}));
+    let tools = list["result"]["tools"].as_array().unwrap();
+    let search = tools.iter().find(|tool| tool["name"] == "flow_search");
+    let description = search.unwrap()["description"].as_str().unwrap();
+    for part in [
+        "keyword",
+        "English",
+        "function, type or field names",
+        "search again",
+        "next_cursor",
+    ] {
+        assert!(description.contains(part), "{part}: {description}");
+    }
+}
+
+#[test]
 fn tìm_theo_trang_và_từ_chối_đổi_repo_hoặc_đọc_trang_sau_thu_hồi() {
     let home = TempDir::new().unwrap();
     let repo = TempDir::new().unwrap();
