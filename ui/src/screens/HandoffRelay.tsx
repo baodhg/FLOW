@@ -3,6 +3,7 @@ import { animate } from "motion/mini";
 import type { AgentSession } from "../core";
 import { AgentBrandIcon, CheckIcon, SendIcon } from "../kit";
 import { ProviderMark } from "./AgentParts";
+import { radioKeys } from "./radioKeys";
 import { t } from "../language";
 import { sessionNumber } from "../format";
 import "./handoff-relay.css";
@@ -125,7 +126,7 @@ export function HandoffRelay({ origin, options, selected, unavailable, locked, t
       </div>
       <div className="relay-side">
         <small>{t("recipient")}</small>
-        <div role="radiogroup" aria-label={t("assignToAgent")}>
+        <div role="radiogroup" aria-label={t("assignToAgent")} onKeyDown={radioKeys}>
           {options.map((agent, i) => (
             <button
               key={agent.id}
@@ -140,14 +141,6 @@ export function HandoffRelay({ origin, options, selected, unavailable, locked, t
                   setMoving(agent.id);
                   onSelect(agent);
                 }
-              }}
-              onKeyDown={(event) => {
-                if (!["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].includes(event.key)) return;
-                event.preventDefault();
-                const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
-                const target = event.currentTarget.parentElement!.children[(i + step + options.length) % options.length] as HTMLButtonElement;
-                target.focus();
-                target.click();
               }}
             >
               <AgentLabel agent={agent} />

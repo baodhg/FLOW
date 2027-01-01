@@ -120,14 +120,16 @@ Start a behaviour change with a test that fails. Existing test names are in Viet
 
 ## Check your change
 
-On macOS with Node.js 24 or later, run everything. CI runs the same commands in its `desk` job. The interface comes first because the desktop shell embeds it.
+On macOS with Node.js 24 or later, run everything. CI runs the same commands in its `desk` job, except `npm run interaction`. The interface comes first because the desktop shell embeds it.
 
 ```sh
-cd ui && npm ci && npm run typecheck && npm test && npm run build && cd ..
+cd ui && npm ci && npm run typecheck && npm test && npm run build && npm run interaction && cd ..
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
+
+`npm run interaction` drives the real Desk with the keyboard in a hidden Chrome. It uses the Chrome installed on your Mac, or the program named in `FLOW_CHROME`, and downloads nothing. Each test gets its own home folder, a small repository and a stub agent, and removes them afterwards. A page error or a console error fails the test. Desk itself uses WebKit, so check a change in the app too when it depends on the browser.
 
 On Linux, or without Node.js, check the local core and terminal crates. CI runs these in its `check` job on Ubuntu.
 

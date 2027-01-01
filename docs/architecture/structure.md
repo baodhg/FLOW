@@ -52,6 +52,7 @@ FLOW/
 | `desk/icons/` | Icon của ứng dụng | Icon trong giao diện | `icon` |
 | `ui/` | Cấu hình npm, TypeScript và build | Kết quả build, thư viện đã tải | Tên do công cụ quy định |
 | `ui/web/` | Cầu nối giữa giao diện và lõi khi chạy trong trình duyệt | Dữ liệu mẫu, thành phần giao diện | `camelCase.ts` |
+| `ui/interaction/` | Bài thử thao tác: Chrome thật điều khiển Desk thật bằng phím | Dữ liệu người dùng, agent thật, gọi mạng ngoài máy | `camelCase.ts` |
 | `ui/preview/` | Desk giả trả dữ liệu mẫu để xem giao diện trên trình duyệt | Gọi lõi thật, đọc tệp, gọi mạng | `camelCase.ts` |
 | `ui/preview/fake/` | Dữ liệu mẫu và lệnh IPC giả của từng tính năng | Gọi lõi thật, dữ liệu từ dự án riêng tư | `kebab-case.ts` theo tính năng |
 | `ui/src/` | Khung ứng dụng, cửa gọi lõi, hàm thuần | Gọi mạng, dữ liệu từ dự án riêng tư | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
@@ -360,6 +361,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/web/frames.ts` | Tách khung từ luồng và sắp lại thứ tự tin |
 | `ui/web/frames.test.ts` | Khung bị cắt giữa chừng, tin tới sai thứ tự |
 | `ui/web/notice.ts` | Dòng báo lỗi dựng, lõi đang chạy lại hoặc trang đã bị thay |
+| `ui/interaction/chrome.ts` | Mở Chrome không cửa sổ, gửi phím và ghi lỗi trang, lỗi console |
+| `ui/interaction/desk.ts` | Repo, thư mục nhà và agent giả tạm; chạy lõi bản web rồi dọn sạch |
+| `ui/interaction/workspace.test.ts` | Mở worktree, đổi phiên, stage và commit, giao việc, lõi chạy lại, chỉ bằng phím |
 | `ui/setiIcons.mjs` | Tạo lại `icons.json` từ bản tải về của `jesseweed/seti-ui`; bản đang dùng ở commit `2d6c5e68` |
 | `ui/preview.mjs` | Chạy bản xem trên trình duyệt ở `127.0.0.1` từ `target/ui-preview/`, tự tải lại khi sửa mã |
 | `ui/preview/main.ts` | Gắn Desk giả rồi nạp giao diện thật |
@@ -462,6 +466,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/TerminalDock.tsx` | Khung đáy chứa `TerminalPanel`: phóng to, gập, kéo cỡ |
 | `ui/src/screens/TerminalPane.tsx` | Một ô terminal |
 | `ui/src/screens/TerminalOmitted.tsx` | Nhãn phần đầu ra bị bỏ |
+| `ui/src/screens/focusTab.ts` | Đưa con trỏ vào terminal hoặc tab đang xem sau khi đóng hộp |
+| `ui/src/screens/radioKeys.ts` | Phím mũi tên trong nhóm chọn một agent |
 | `ui/src/screens/useDismiss.ts` | Đóng bảng nổi bằng `Esc` hoặc bấm ra ngoài, chọn hướng mở |
 | `ui/src/screens/terminalSession.ts` | Nối một xterm với một phiên trong lõi |
 | `ui/src/screens/useTerminals.ts` | Các phiên đang mở và thao tác trên chúng |

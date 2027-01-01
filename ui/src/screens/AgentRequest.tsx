@@ -16,6 +16,8 @@ import { StaleContexts } from "./StaleContexts";
 import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
 import type { ShownAgent } from "./useAgents";
+import { focusTab } from "./focusTab";
+import { radioKeys } from "./radioKeys";
 import { labels, t } from "../language";
 
 interface AgentRequestProps {
@@ -37,6 +39,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
   const task = useRef<HTMLTextAreaElement>(null);
   const busy = useRef(false);
   const delivered = useRef(false);
+  const needsEnter = useRef(false);
   const [instruction, setInstruction] = useState(request.instruction);
   const [attachments, setAttachments] = useState(request.attachments);
   const [stale, setStale] = useState<StaleContext[]>([]);
@@ -70,7 +73,9 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
     task.current?.focus();
     return () => {
       element.close();
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      const canReturn = !needsEnter.current && previous instanceof HTMLElement && previous !== document.body && previous.isConnected;
+      if (canReturn) previous.focus();
+      else requestAnimationFrame(() => focusTab(document.querySelector(".fl-root")));
     };
   }, []);
 
@@ -124,6 +129,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
       }
       const result = await onSend(selected, buildRequestDocument(instruction, checked.attachments, request.worktree).text);
       if (result === "manual") {
+        needsEnter.current = true;
         onClose();
         return;
       }
@@ -176,7 +182,7 @@ export function AgentRequest({ request, tree, status: branchStatus, sessions, li
         ) : request.handoff ? (
           <HandoffRelay origin={request.handoff.origin} options={available} unavailable={retained} selected={selected} locked={isLocked} transferring={transferring} onSelect={setRecipient} onFinish={finish} />
         ) : (
-          <div className="aw-recipients" role="radiogroup" aria-label={t("assignToAgent")}>
+          <div className="aw-recipients" role="radiogroup" aria-label={t("assignToAgent")} onKeyDown={radioKeys}>
             {available.map((session) => (
               <div key={session.id} className="ws-new-agent">
                 <AgentChoice
