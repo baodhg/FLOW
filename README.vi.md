@@ -327,7 +327,7 @@ Các số này thuộc về đúng những bản dựng đó, bản hiện tại
 Những phần dưới đây chưa có:
 
 - Adapter cho nhiều agent hơn.
-- Agent của chính FLOW đề xuất thay đổi, chạy test rồi chờ bạn duyệt.
+- Cổng đo cho agent dùng model trên máy bạn. Desk đã chạy được agent đó qua opencode, nhưng chưa đo tỉ lệ làm xong việc và khả năng chống chỉ dẫn giấu trong mã.
 - Tiếp tục nhiệm vụ từ plan và bản bàn giao của agent khác.
 - Cùng giao diện đó trong trình duyệt, chạy từ localhost.
 
