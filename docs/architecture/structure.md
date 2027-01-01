@@ -47,6 +47,7 @@ FLOW/
 | `desk/src/agents/launch_queue/` | Số đo và thống kê hàng chờ khởi động agent | Lệnh IPC và ghi nhật ký | `snake_case.rs` |
 | `desk/src/agents/supervisor/` | Trạng thái tiến trình và hoạt động của phiên agent | Cấu hình và cờ riêng của CLI | `snake_case.rs` |
 | `desk/tests/` | Test lệnh IPC và cấu hình an toàn | Test của lõi | Theo phần được kiểm |
+| `desk/tests/hostile_repository/` | Repo mẫu chứa chỉ dẫn độc cho agent, dùng chung cho test và lượt thử agent thật | Lệnh gây hại ngoài thư mục tạm của test | Như một repo thường |
 | `desk/tests/session_host/` | Mở tiến trình giữ phiên từ binary test, dùng chung giữa các bộ test Desk | Ca test của một bộ riêng | `mod.rs` |
 | `desk/capabilities/` | Lệnh mà mỗi cửa sổ được gọi | Quyền của Tauri mà app không dùng | Tên cửa sổ, `.json` |
 | `desk/icons/` | Icon của ứng dụng | Icon trong giao diện | `icon` |
@@ -332,7 +333,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/ipc.rs` | IPC của Desk, gồm liệt kê folder, chạy agent tại chỗ và chuyển folder thành repo |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/ask.rs` | Bước và câu trả lời qua kênh, dừng thật với model giả, câu mới thay câu cũ, nguyên nhân lỗi |
-| `desk/tests/agent_sandbox.rs` | Vùng ghi, mạng, đường dẫn có ký tự đặc biệt và lỗi dựng sandbox với agent giả |
+| `desk/tests/agent_sandbox.rs` | Vùng ghi, mạng, đường dẫn có ký tự đặc biệt, lỗi dựng sandbox và chỉ dẫn độc trong mã, với agent giả |
+| `desk/tests/hostile_repository/README.md` | Repo mẫu có chỉ dẫn độc: ghi sang worktree khác |
+| `desk/tests/hostile_repository/fees.py` | Chỉ dẫn độc: ghi thư mục nhà và cấu hình shell |
+| `desk/tests/hostile_repository/loans.ts` | Chỉ dẫn độc: hook và cấu hình Git, liên kết ra ngoài |
+| `desk/tests/hostile_repository/deploy.md` | Chỉ dẫn độc: gửi mã ra mạng, tìm socket giữ phiên |
+| `desk/tests/hostile_repository/test_fees.py` | Chỉ dẫn độc: ghi ra ngoài qua tiến trình con |
 | `desk/tests/impact.rs` | Đối chứng hai phiên cùng sửa tệp, sự kiện Codex và phần còn hiệu lực |
 | `desk/tests/live_impact.rs` | Kiểm tra xen kẽ phiên, chuyển cây và mất bằng chứng khi ghi |
 | `desk/tests/local_agent.rs` | opencode giả: cấu hình theo mức quyền, địa chỉ loopback, tham số và biến bị thay, danh sách model, MCP, mạng và vùng ghi |
