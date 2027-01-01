@@ -23,6 +23,9 @@ use crate::agent_launch::{Family, Origin, Selection};
 const TICK_BYTES: u64 = 8 * 1024 * 1024;
 const TURN_BYTES: u64 = 2 * MAX_LINE_BYTES;
 const MAX_SESSION_FILE: u64 = 64 * 1024;
+const PROJECT_ENTRIES_PER_TURN: usize = 256;
+const DISCOVERY_LIMIT: usize = 1_280;
+const MAX_PROJECT_SCANS: usize = DISCOVERY_LIMIT / PROJECT_ENTRIES_PER_TURN;
 const SPARE_FILES: usize = 32;
 const VNODE_BYTES: usize = 176;
 const PATH_BYTES: usize = 1024;
@@ -33,6 +36,8 @@ type Reading<T> = Result<T, String>;
 pub(crate) struct ModelSync {
     followed: HashMap<u64, Followed>,
     tick: u64,
+    #[cfg(test)]
+    discovery_used: (usize, usize, usize),
 }
 
 enum Observed {
@@ -54,6 +59,31 @@ struct Followed {
     is_subagent: HashMap<PathBuf, bool>,
     taken: u64,
     last_turn: u64,
+    last_discovery_turn: u64,
+    project_scan: Option<ProjectScan>,
+}
+
+struct ProjectScan {
+    projects: PathBuf,
+    name: String,
+    entries: fs::ReadDir,
+}
+
+struct DiscoveryBudget {
+    entries: usize,
+    probes: usize,
+    opens: usize,
+    active: usize,
+}
+
+impl DiscoveryBudget {
+    fn used(&self) -> (usize, usize, usize) {
+        (
+            DISCOVERY_LIMIT - self.entries,
+            DISCOVERY_LIMIT - self.probes,
+            DISCOVERY_LIMIT - self.opens,
+        )
+    }
 }
 
 struct Subject {
@@ -112,15 +142,41 @@ impl ModelSync {
                 (id, subject, processes, followed)
             })
             .collect();
-        waiting.sort_by_key(|(id, _, _, followed)| (followed.last_turn, *id));
+        drop(previous);
         self.tick += 1;
+        let mut discovery = DiscoveryBudget {
+            entries: DISCOVERY_LIMIT,
+            probes: DISCOVERY_LIMIT,
+            opens: DISCOVERY_LIMIT,
+            active: waiting
+                .iter()
+                .filter(|(_, _, _, state)| state.project_scan.is_some())
+                .count(),
+        };
+        waiting.sort_by_key(|(id, _, _, followed)| (followed.last_discovery_turn, *id));
+        let mut located: Vec<_> = waiting
+            .into_iter()
+            .map(|(id, subject, processes, mut followed)| {
+                let before = discovery.used();
+                let found = followed.find_record(&subject, &processes, &mut discovery);
+                if discovery.used() != before {
+                    followed.last_discovery_turn = self.tick;
+                }
+                (id, subject, followed, found)
+            })
+            .collect();
+        #[cfg(test)]
+        {
+            self.discovery_used = discovery.used();
+        }
+        located.sort_by_key(|(id, _, followed, _)| (followed.last_turn, *id));
         let mut left = TICK_BYTES;
         let mut readings = Vec::new();
-        for (sessions, (id, subject, processes, mut followed)) in
-            (1..=waiting.len() as u64).rev().zip(waiting)
+        for (sessions, (id, subject, mut followed, found)) in
+            (1..=located.len() as u64).rev().zip(located)
         {
             let limit = (left / sessions).max(TURN_BYTES).min(left);
-            readings.push((id, followed.read(&subject, &processes, limit)));
+            readings.push((id, followed.read(&subject, found, limit)));
             left -= followed.taken;
             if followed.taken > 0 && (limit >= TURN_BYTES || !followed.is_behind()) {
                 followed.last_turn = self.tick;
@@ -132,20 +188,36 @@ impl ModelSync {
 }
 
 impl Followed {
-    fn read(&mut self, subject: &Subject, processes: &[u32], limit: u64) -> Reading<Observed> {
-        self.taken = 0;
+    fn find_record(
+        &mut self,
+        subject: &Subject,
+        processes: &[u32],
+        budget: &mut DiscoveryBudget,
+    ) -> Reading<Found> {
+        budget.active -= usize::from(self.project_scan.is_some());
         let found = match subject.kind {
-            RecordKind::Claude => self.claude_record(subject, processes)?,
+            RecordKind::Claude => self.claude_record(subject, processes, budget),
             RecordKind::Codex => {
+                self.project_scan = None;
                 let open = self.codex_record(processes);
-                self.found(open)
+                Ok(self.found(open))
             }
-            RecordKind::Antigravity => self.found(
-                processes
-                    .iter()
-                    .find_map(|pid| newest(open_files(*pid, is_antigravity_log))),
-            ),
+            RecordKind::Antigravity => {
+                self.project_scan = None;
+                Ok(self.found(
+                    processes
+                        .iter()
+                        .find_map(|pid| newest(open_files(*pid, is_antigravity_log))),
+                ))
+            }
         };
+        budget.active += usize::from(self.project_scan.is_some());
+        found
+    }
+
+    fn read(&mut self, subject: &Subject, found: Reading<Found>, limit: u64) -> Reading<Observed> {
+        self.taken = 0;
+        let found = found?;
         let chosen_effort = || match &self.record {
             Some(record) => record.chosen_effort().cloned(),
             None => subject.launch_effort.clone().map(ChosenEffort::requested),
@@ -196,7 +268,13 @@ impl Followed {
         self.record.as_ref().map(ModelRecord::path)
     }
 
-    fn claude_record(&mut self, subject: &Subject, processes: &[u32]) -> Reading<Found> {
+    fn claude_record(
+        &mut self,
+        subject: &Subject,
+        processes: &[u32],
+        budget: &mut DiscoveryBudget,
+    ) -> Reading<Found> {
+        let mut scan = self.project_scan.take();
         let Some(folder) = &subject.config_folder else {
             return Ok(Found::Unknown);
         };
@@ -210,10 +288,12 @@ impl Followed {
         }
         let reported = subject.known_id.as_ref();
         let id = id.or_else(|| reported.filter(|_| !self.is_named_by_process).cloned());
-        match id {
-            Some(id) => claude_record_of(folder, &id, self.path()),
-            None => Ok(Found::Unknown),
-        }
+        let Some(id) = id else {
+            return Ok(Found::Unknown);
+        };
+        let found = claude_record_of(folder, &id, self.path(), &mut scan, budget)?;
+        self.project_scan = scan;
+        Ok(found)
     }
 
     fn codex_record(&mut self, processes: &[u32]) -> Option<PathBuf> {
@@ -260,28 +340,75 @@ fn newest(files: Vec<PathBuf>) -> Option<PathBuf> {
         .max_by_key(|path| fs::metadata(path).and_then(|data| data.modified()).ok())
 }
 
-fn claude_record_of(folder: &Path, id: &str, current: Option<&Path>) -> Reading<Found> {
+fn claude_record_of(
+    folder: &Path,
+    id: &str,
+    current: Option<&Path>,
+    scan: &mut Option<ProjectScan>,
+    budget: &mut DiscoveryBudget,
+) -> Reading<Found> {
     let name = format!("{id}.jsonl");
-    let is_same = current.and_then(Path::file_name) == Some(OsStr::new(&name));
-    if is_same && current.is_some_and(Path::is_file) {
-        return Ok(Found::Same);
-    }
     let projects = folder.join("projects");
-    let folders = match fs::read_dir(&projects) {
-        Ok(folders) => folders.flatten().collect(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(format!("cannot read {}: {error}", projects.display())),
+    let is_same = current.and_then(Path::file_name) == Some(OsStr::new(&name));
+    if scan
+        .as_ref()
+        .is_some_and(|scan| scan.projects != projects || scan.name != name)
+    {
+        *scan = None;
+    }
+    if is_same && scan.is_none() && budget.probes > 0 {
+        budget.probes -= 1;
+        if current.is_some_and(Path::is_file) {
+            return Ok(Found::Same);
+        }
+    }
+    if budget.entries == 0 || budget.probes == 0 {
+        return Ok(Found::Unknown);
+    }
+    let missing = if is_same { Found::Same } else { Found::Unknown };
+    if scan.is_none() {
+        if budget.active >= MAX_PROJECT_SCANS || budget.opens == 0 {
+            return Ok(Found::Unknown);
+        }
+        budget.opens -= 1;
+        let entries = match fs::read_dir(&projects) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(missing),
+            Err(error) => return Err(format!("cannot read {}: {error}", projects.display())),
+        };
+        *scan = Some(ProjectScan {
+            projects,
+            name,
+            entries,
+        });
+    }
+
+    let Some(active) = scan.as_mut() else {
+        return Ok(Found::Unknown);
     };
-    let path = folders
-        .into_iter()
-        .map(|project| project.path().join(&name))
-        .find(|path| path.is_file());
-    Ok(match path {
-        Some(path) if is_same => Found::Moved(path),
-        Some(path) => Found::Other(path),
-        None if is_same => Found::Same,
-        None => Found::Unknown,
-    })
+    let limit = PROJECT_ENTRIES_PER_TURN
+        .min(budget.entries)
+        .min(budget.probes);
+    for _ in 0..limit {
+        let Some(entry) = active.entries.next() else {
+            *scan = None;
+            return Ok(missing);
+        };
+        budget.entries -= 1;
+        let entry =
+            entry.map_err(|error| format!("cannot read {}: {error}", active.projects.display()))?;
+        budget.probes -= 1;
+        let path = entry.path().join(&active.name);
+        if path.is_file() {
+            *scan = None;
+            return Ok(if is_same {
+                Found::Moved(path)
+            } else {
+                Found::Other(path)
+            });
+        }
+    }
+    Ok(Found::Unknown)
 }
 
 fn claude_session(folder: &Path, pid: u32) -> Reading<Option<String>> {
@@ -925,6 +1052,140 @@ mod tests {
     }
 
     #[test]
+    fn dò_quá_một_lượt_thì_tiếp_tục_và_tìm_được_bản_ghi() {
+        let mut crowd = Crowd::new(1);
+        let projects = crowd.folder.path().join("projects");
+        for id in 0..256 {
+            fs::create_dir(projects.join(id.to_string())).unwrap();
+        }
+        let (taken, shown) = crowd.tick();
+        assert_eq!(taken, 0);
+        assert_eq!(shown[&0], None);
+        assert_eq!(crowd.sync.discovery_used, (256, 256, 1));
+        for entry in fs::read_dir(&projects).unwrap() {
+            let record = entry
+                .unwrap()
+                .path()
+                .join(format!("{}.jsonl", Crowd::session(0)));
+            fs::write(record, format!("{}\n", answer("claude-haiku-5-5", "low"))).unwrap();
+        }
+        assert_eq!(crowd.tick().1[&0].as_deref(), Some("low"));
+        assert_eq!(crowd.sync.discovery_used, (1, 1, 0));
+    }
+
+    #[test]
+    fn năm_phiên_tìm_được_trong_một_nhịp_với_256_thư_mục() {
+        let mut crowd = Crowd::new(5);
+        let projects = crowd.folder.path().join("projects");
+        for id in 1..256 {
+            fs::create_dir(projects.join(id.to_string())).unwrap();
+        }
+        for id in 0..5 {
+            crowd.append(id, &format!("{}\n", answer("claude-haiku-5-5", "low")));
+        }
+        let (_, shown) = crowd.tick();
+        assert_eq!(shown.len(), 5);
+        assert!(
+            shown
+                .values()
+                .all(|effort| effort.as_deref() == Some("low"))
+        );
+        let (entries, probes, opens) = crowd.sync.discovery_used;
+        assert!((5..=1_280).contains(&entries));
+        assert_eq!(entries, probes);
+        assert_eq!(opens, 5);
+        assert!(
+            crowd
+                .sync
+                .followed
+                .values()
+                .all(|state| state.project_scan.is_none())
+        );
+    }
+
+    #[test]
+    fn hàng_chờ_dò_tiến_triển_và_bỏ_con_trỏ_của_phiên_đã_đóng() {
+        let mut crowd = Crowd::new(6);
+        let projects = crowd.folder.path().join("projects");
+        for id in 0..256 {
+            fs::create_dir(projects.join(id.to_string())).unwrap();
+        }
+        let scans = |crowd: &Crowd| {
+            crowd
+                .sync
+                .followed
+                .values()
+                .filter(|state| state.project_scan.is_some())
+                .count()
+        };
+        assert!(crowd.tick().1.values().all(Option::is_none));
+        assert_eq!(crowd.sync.discovery_used, (1_280, 1_280, 5));
+        assert_eq!(scans(&crowd), 5);
+        assert!(crowd.sync.followed[&5].project_scan.is_none());
+        assert_eq!(crowd.sync.followed[&5].last_discovery_turn, 0);
+        crowd.tick();
+        crowd.tick();
+        assert!(crowd.sync.followed[&5].project_scan.is_some());
+        assert!(crowd.sync.followed[&5].last_discovery_turn > 0);
+        assert!(scans(&crowd) <= MAX_PROJECT_SCANS);
+        let (entries, probes, opens) = crowd.sync.discovery_used;
+        assert!(
+            [entries, probes, opens]
+                .into_iter()
+                .all(|used| used <= DISCOVERY_LIMIT)
+        );
+
+        crowd.count = 0;
+        crowd.tick();
+        assert_eq!(scans(&crowd), 0);
+        assert!(crowd.sync.followed.is_empty());
+    }
+
+    fn sampled_descriptors() -> usize {
+        let process = std::process::id() as i32;
+        let slots = pidinfo::<BSDInfo>(process, 0).unwrap().pbi_nfiles as usize;
+        listpidinfo::<ListFDs>(process, slots + SPARE_FILES)
+            .unwrap()
+            .len()
+    }
+
+    #[test]
+    #[ignore = "measures discovery using five local fixtures with no transcript bytes"]
+    fn đo_dò_bản_ghi_khi_năm_phiên_chưa_mở_log() {
+        let before = sampled_descriptors();
+        let control = File::open("/dev/null").unwrap();
+        assert!(sampled_descriptors() > before);
+        drop(control);
+        assert_eq!(sampled_descriptors(), before);
+        for folders in [1, 64, 256] {
+            let mut crowd = Crowd::new(5);
+            for id in 1..folders {
+                fs::create_dir(crowd.folder.path().join("projects").join(id.to_string())).unwrap();
+            }
+            let before = sampled_descriptors();
+            let mut peak = before;
+            let mut samples = Vec::new();
+            for _ in 0..32 {
+                let started = std::time::Instant::now();
+                let (taken, shown) = crowd.tick();
+                samples.push(started.elapsed().as_micros());
+                assert_eq!(taken, 0);
+                assert_eq!(shown.len(), 5);
+                assert!(shown.values().all(Option::is_none));
+                peak = peak.max(sampled_descriptors());
+            }
+            samples.sort_unstable();
+            drop(crowd);
+            println!(
+                "5 sessions, {folders} folders, 32 ticks, 0 parsed bytes, median {} µs, longest {} µs, sampled descriptors before {before}, peak {peak}, after {}",
+                samples[16],
+                samples[31],
+                sampled_descriptors()
+            );
+        }
+    }
+
+    #[test]
     #[ignore = "measures time; run in release with --ignored --nocapture"]
     fn đo_một_nhịp_khi_nhiều_phiên_cùng_tồn() {
         let count = std::env::var("FLOW_MODEL_SESSIONS").map_or(40, |count| count.parse().unwrap());
@@ -934,11 +1195,20 @@ mod tests {
         (0..count).for_each(|id| crowd.append(id, &text));
         let mut ticks = Vec::new();
         let mut most = 0;
+        let initial = text.len() as u64 * count;
+        let before = sampled_descriptors();
+        let mut peak = before;
+        let mut processed = 0;
+        let mut backlog = Vec::new();
         loop {
             let started = std::time::Instant::now();
             let (taken, shown) = crowd.tick();
             ticks.push(started.elapsed().as_micros());
             most = most.max(taken);
+            assert!(taken <= TICK_BYTES);
+            processed += taken;
+            backlog.push(initial.saturating_sub(processed));
+            peak = peak.max(sampled_descriptors());
             if shown.values().all(Option::is_some) {
                 break;
             }
@@ -951,6 +1221,10 @@ mod tests {
         println!(
             "{count} sessions: caught up after {caught_up} ticks, {most} bytes at most, median {middle} µs, longest {longest} µs, idle {} µs",
             started.elapsed().as_micros()
+        );
+        println!(
+            "initial backlog {initial} bytes, after each tick {backlog:?}, sampled descriptors before {before}, peak {peak}, after {}",
+            sampled_descriptors()
         );
     }
 

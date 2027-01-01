@@ -767,7 +767,7 @@ requirements:
   - id: REQ-055
     title: Phiên agent theo đúng model và effort đang chạy
     decision: agreed
-    source: "Người dùng ngày 2026-12-30: đổi model hoặc effort ngay trong terminal của phiên đang chạy thì FLOW phải nhận ra và đồng bộ, không chỉ hiện thông báo. Điều kiện nhận do agent đề xuất sau khi đo Claude Code, Codex, Antigravity CLI và đọc Orca"
+    source: "Người dùng ngày 2026-12-30: đổi model hoặc effort ngay trong terminal của phiên đang chạy thì FLOW phải nhận ra và đồng bộ, không chỉ hiện thông báo. Điều kiện nhận do agent đề xuất sau khi đo Claude Code, Codex, Antigravity CLI và đọc Orca. Ngày 2027-01-01 người dùng duyệt giới hạn công việc dò bản ghi Claude theo #365"
     milestone: later
     delivery: partial
     acceptance:
@@ -777,5 +777,6 @@ requirements:
       - Agent sang cuộc trò chuyện khác thì model cũ chỉ còn là giá trị đọc được gần nhất cho tới khi bản ghi của cuộc trò chuyện mới có model; không tính model cũ cho hoạt động mới.
       - Mở lại Desk thì phiên còn chạy vẫn hiện model đang dùng.
       - FLOW không sửa cấu hình CLI và không gửi gì cho agent để biết model.
+      - Mỗi Desk mỗi nhịp dò nhiều nhất 1.280 mục thư mục dự án Claude và kiểm nhiều nhất 1.280 đường dẫn bản ghi. Việc chưa xong được chia lượt và hiện chưa xác nhận. Giữ trần 8 MiB nội dung bản ghi trong toàn bộ phiên của Desk. Mẫu năm phiên với 256 thư mục tìm được trong một nhịp.
       - "Chưa có: OpenCode, đổi model Codex trước lượt đầu tiên, nhận ra /new của Codex trước lượt đầu tiên, đổi model từ giao diện FLOW, người dùng nghiệm thu."
     evidence: [src/running_model.rs, desk/src/agents/supervisor/running_model.rs, ui/src/agentText.test.ts]

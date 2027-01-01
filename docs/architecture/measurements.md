@@ -368,3 +368,40 @@ Bản 0.2.0 chưa có tiến trình giữ phiên nên không có phiên để nh
 
 - Hai lần tab đang chọn đổi sang một phiên Codex khi không có thao tác thử nào. Người dùng cũng đang dùng máy, chưa lặp lại được và chưa rõ nguyên nhân.
 - Phiên đã sống qua một đêm ngủ, xem [Ngủ qua đêm](#ngủ-qua-đêm-2026-12-31). Chưa thử đăng xuất.
+
+## Ngân sách tài nguyên Desk
+
+Bảng này ghi giới hạn đang có và phạm vi đo cho #365. Trần nội dung bản ghi và phân lượt đã được chốt như mục [đọc model từ bản ghi](#đọc-model-từ-bản-ghi-agent-2026-12-31). Áp lực PTY đã có số liệu ở mục [nhiều Desk tranh nhau](#nhiều-desk-tranh-nhau-tiến-trình-giữ-phiên-2026-12-30).
+
+| Việc và bên giữ | Giới hạn hiện có và phạm vi cộng dồn | Khi bận hoặc vượt giới hạn | Bằng chứng còn cần |
+|---|---|---|---|
+| Dò và đọc model, [ModelSync](../../desk/src/agents/supervisor/running_model.rs) | 8 MiB nội dung bản ghi cho toàn bộ phiên trong một nhịp của một Desk. Tệp tên phiên trong luồng Claude đọc tối đa 64 KiB một tệp. Tối đa 1.280 mục duyệt và 1.280 kiểm tra đường dẫn bản ghi Claude mỗi Desk mỗi nhịp. | Phiên chưa đọc kịp hiện giá trị gần nhất chưa xác nhận. Bộ đọc ưu tiên phiên đã chờ. | Có số đo và ca vượt trần bên dưới. |
+| PTY và kênh native, [Session Host client](../../terminal/src/client.rs), [bộ đệm Desk](../../desk/src/terminals.rs) | Tối đa 40 terminal một Host. Tối đa 512 KiB trang chưa hiện trước khi Desk dừng gửi cho terminal đó. Bộ đệm giữ tối đa 2 MiB cuối cho terminal. | Mở thêm Host khi cần. Trang báo số byte đã hiện để tiếp tục gửi. Phần đầu ra bị loại được đếm. | Số đo PTY và áp lực descriptor đã có. Mẫu năm fixture bên dưới chỉ đo bộ đọc model. |
+| Cầu dev Web, [Server](../../web/src/server.rs), [Outbox](../../web/src/outbox.rs) | 64 kết nối đồng thời. Hộp đi của trang có trần 64 MiB cho tin kênh, 128 MiB tổng và tối đa 32 MiB một câu trả lời. Áp dụng cho dev Web trên loopback. | Kết nối quá giới hạn nhận lỗi 503. Hộp đầy ngắt trang và báo. Câu trả lời quá lớn trả lỗi kèm số byte. | Có ca trang đọc chậm và quá giới hạn. Kênh native có cơ chế xác nhận đầu ra riêng. |
+| Hàng chờ khởi chạy, [LaunchQueue](../../desk/src/agents/launch_queue.rs) | Tối đa 64 lượt đang chuẩn bị hoặc chờ. Ngưỡng khởi chạy tới 8 lượt, trong đó ngưỡng model server tới 2. Hướng cấp lượt có xét áp lực và tuổi của yêu cầu. | Hết chỗ hoặc quá 30 giây chờ thì báo lỗi. Lượt bị hủy được lấy khỏi hàng chờ. | Có kiểm hàng chờ, hủy và cấp lượt. Chưa đo hàng chờ này cùng đường dò bản ghi. |
+| Lệnh và I/O Git, [GitTurns](../../desk/src/git_turns.rs), [process](../../src/process.rs) | Một lượt ghi cho phạm vi cây, remote hoặc stash tương ứng, chờ tối đa 5 giây để lấy lượt. Git và gh có trần đầu ra 64 MiB cho mỗi lệnh. | Lượt bị chặn báo thao tác đang giữ chỗ. Vượt trần đầu ra dừng lệnh và báo nguyên nhân. | Chưa có số đo cộng dồn nhiều cây đồng thời thực hiện lệnh và theo dõi tài nguyên. |
+| Liệt kê tệp và cache cấu hình Git, [workspace](../../src/workspace.rs), [process](../../src/process.rs) | Danh sách workspace tối đa 20.000 tệp, đọc theo giới hạn loại tệp. Cache cấu hình Git giữ theo thư mục và dấu các tệp cấu hình được dùng. | Nêu hoặc đếm phần bị loại khỏi danh sách. Cache tải lại khi dấu cấu hình đổi. | Chưa có phép đo tăng trưởng cache của một Desk dùng nhiều repo lâu dài. |
+
+### Dò bản ghi Claude với năm phiên tổng hợp
+
+Người dùng chốt hai trần dò theo REQ-055. Một vòng dò giữ tối đa năm con trỏ thư mục đồng thời. Mỗi phiên có tối đa 256 mục trong một lượt, tiến độ được giữ qua nhịp kế tiếp. Phiên ít được dò gần đây được xét trước. Phiên rời danh sách, đổi định danh hoặc kết thúc dò thì giải phóng con trỏ. Điều kiện vượt tải thể hiện qua trạng thái chưa xác nhận. Lỗi duyệt mục được trả về và lượt sau thử lại. Các lần mở thư mục, kể cả thư mục rỗng, có trần riêng 1.280 lần mỗi nhịp. Thứ tự dùng ngân sách đọc nội dung giữ theo lượt đọc byte trước đó.
+
+Bộ đếm tính mục do trình duyệt thư mục trả về và phép kiểm đường dẫn bản ghi. Việc đọc tệp nhận diện tiến trình, đọc nội dung và cơ chế dò của Codex/Antigravity có phạm vi riêng. Số descriptor lấy mẫu giữa các nhịp, không quan sát mức đỉnh bên trong lời gọi hệ thống.
+
+Đo ba lần trên Apple M6, macOS 27.3 (26C62), Rust 1.100.1, cùng chế độ debug. Mốc trước thay đổi có mã chạy từ fd3e9e54cea6bec43cc4a4fb9304296a438b9b29 cùng fixture trong 0c31b62454b996d64cb93c31b56dfc92166066a5 và cùng phép đếm ListFDs ở bản sau. Trước mỗi ca dò, fixture mở và đóng một tệp đối chứng để kiểm bộ đếm. Bản sau đo đúng blob mã tệp `running_model.rs` `5d4adaa636d3a8369e03a91bcaf7d40a5fe1e933`. Biên dịch bằng `cargo test --locked -p flow-desk --lib --no-run --message-format=json`, rồi dùng `/usr/bin/time -l <binary> <tên ca đầy đủ> --ignored --exact --nocapture`. Hai ca là `đo_dò_bản_ghi_khi_năm_phiên_chưa_mở_log` và `đo_một_nhịp_khi_nhiều_phiên_cùng_tồn` trong module `agents::supervisor::running_model::tests`. Ca nội dung đặt `FLOW_MODEL_SESSIONS=5`. Chỉ dùng tệp dựng sẵn, không dùng nhà cung cấp.
+
+| Chỉ số quan sát | Trước | Sau |
+|---|---:|---:|
+| Dò 256 thư mục, khoảng trung vị mỗi nhịp (ms) | 1,510–2,779 | 1,488–1,827 |
+| Dò 256 thư mục, lớn nhất trong 96 nhịp (ms) | 12,679 | 6,163 |
+| Dò, RSS cao nhất từng tiến trình | 11.534.336–11.550.720 byte | 11.173.888–11.288.576 byte |
+| Dò, CPU user / system từng tiến trình | 0,01–0,02 / 0,08–0,14 s | 0,01 / 0,06–0,10 s |
+| Dò, descriptor trước / đỉnh lấy mẫu / sau dọn | 3 / 3 / 3 | 3 / 8 / 3 |
+| Đọc nội dung, khoảng trung vị mỗi nhịp (ms) | 260,362–516,368 | 239,897–252,845 |
+| Đọc nội dung, lớn nhất trong các lượt đo (ms) | 705,111 | 294,893 |
+| Đọc nội dung, RSS cao nhất từng tiến trình | 20.889.600–20.987.904 byte | 20.856.832–20.922.368 byte |
+| Đọc nội dung, CPU user / system từng tiến trình | 1,28–1,48 / 0,02 s | 1,25–1,29 / 0,01 s |
+| Đọc nội dung, descriptor trước / đỉnh lấy mẫu / sau | 3 / 3 / 3 | 3 / 3 / 3 |
+| Dữ liệu tồn đầu ca nội dung và số nhịp đọc hết | 41.943.000 byte, 6 nhịp | 41.943.000 byte, 6 nhịp |
+
+Dò không đọc byte nội dung. Cả hai bản đọc nhiều nhất 8.388.608 byte nội dung trong một nhịp. Các giá trị CPU và RSS tính cả chuẩn bị dữ liệu và bộ chạy test. Mẫu ngắn này chỉ mô tả hai fixture, chưa đo tích hợp Desk, PTY, WebKit, vòng đời thật hoặc ảnh hưởng tới nhà cung cấp.
