@@ -366,6 +366,7 @@ fn claude_record_of(
     {
         *scan = None;
     }
+    let missing = if is_same { Found::Same } else { Found::Unknown };
     if is_same && scan.is_none() && budget.probes > 0 {
         budget.probes -= 1;
         if current.is_some_and(Path::is_file) {
@@ -373,12 +374,11 @@ fn claude_record_of(
         }
     }
     if budget.entries == 0 || budget.spare_probes() == 0 {
-        return Ok(Found::Unknown);
+        return Ok(missing);
     }
-    let missing = if is_same { Found::Same } else { Found::Unknown };
     if scan.is_none() {
         if budget.active >= MAX_PROJECT_SCANS || budget.opens == 0 {
-            return Ok(Found::Unknown);
+            return Ok(missing);
         }
         budget.opens -= 1;
         let entries = match fs::read_dir(&projects) {
@@ -394,7 +394,7 @@ fn claude_record_of(
     }
 
     let Some(active) = scan.as_mut() else {
-        return Ok(Found::Unknown);
+        return Ok(missing);
     };
     let limit = PROJECT_ENTRIES_PER_TURN
         .min(budget.entries)
@@ -418,7 +418,7 @@ fn claude_record_of(
             });
         }
     }
-    Ok(Found::Unknown)
+    Ok(missing)
 }
 
 fn claude_session(folder: &Path, pid: u32) -> Reading<Option<String>> {
@@ -923,7 +923,7 @@ mod tests {
             self.append(id, &format!("{}\n", answer("claude-haiku-5-5", effort)));
         }
 
-        fn tick(&mut self) -> (u64, HashMap<u64, Option<String>>) {
+        fn readings(&mut self) -> Vec<(u64, Reading<Observed>)> {
             let subjects = (0..self.count)
                 .map(|id| {
                     let subject = Subject {
@@ -936,9 +936,12 @@ mod tests {
                     (id, subject, Vec::new())
                 })
                 .collect();
+            self.sync.read(subjects)
+        }
+
+        fn tick(&mut self) -> (u64, HashMap<u64, Option<String>>) {
             let shown = self
-                .sync
-                .read(subjects)
+                .readings()
                 .into_iter()
                 .map(|(id, reading)| match reading.unwrap() {
                     Observed::InUse(running) => (id, running.effort),
@@ -1172,6 +1175,32 @@ mod tests {
             let found = ticks.iter().position(|tick| tick[session]).unwrap();
             assert!(ticks[found..].iter().all(|tick| tick[session]), "{ticks:?}");
         }
+    }
+
+    #[test]
+    fn bản_ghi_bị_xoá_thì_luôn_báo_nguyên_nhân_kể_cả_khi_đang_dò_dở_và_tự_hồi_khi_có_lại() {
+        let mut crowd = Crowd::new(1);
+        let projects = crowd.folder.path().join("projects");
+        for id in 0..600 {
+            fs::create_dir(projects.join(id.to_string())).unwrap();
+        }
+        crowd.append(0, &format!("{}\n", answer("claude-haiku-5-5", "low")));
+        assert!((0..4).any(|_| crowd.tick().1[&0].is_some()));
+        let hidden = crowd.folder.path().join("hidden");
+        fs::rename(crowd.record(0), &hidden).unwrap();
+        for _ in 0..9 {
+            let (_, reading) = crowd.readings().remove(0);
+            assert!(reading.is_err_and(|error| error.contains("cannot read the model")));
+        }
+        fs::rename(
+            &hidden,
+            projects
+                .join("599")
+                .join(crowd.record(0).file_name().unwrap()),
+        )
+        .unwrap();
+        let found = (0..8).any(|_| matches!(crowd.readings().remove(0).1, Ok(Observed::InUse(_))));
+        assert!(found);
     }
 
     fn sampled_descriptors() -> usize {
