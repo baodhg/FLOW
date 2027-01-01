@@ -26,6 +26,7 @@ const SPAN_STARTS: Record<number, string> = labels({ 120: "n2MinutesAgo", 900: "
 
 const text = (quantity: Quantity | undefined) => (quantity ? joined(quantity) : MISSING);
 const zeros = (series: Series): Series => series.map(() => 0);
+const roundMemory = (bytes: number) => joined(memorySize(bytes)).replace(/[.,]0 /, " ");
 const decimalText = (value: number) => value.toLocaleString(currentLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const durationText = (seconds: number) => (seconds < 60 ? t("countSeconds", { count: seconds }) : t("countMinutes", { count: seconds / 60 }));
 const clock = (at: number) => new Date(at).toLocaleTimeString(currentLocale(), { hour: "2-digit", minute: "2-digit" });
@@ -188,15 +189,14 @@ function MemoryDetails({ data, sample, chart, hasSwap }: DetailsProps & { hasSwa
         { label: t("remaining"), bytes: Math.max(0, memory.total - memory.used), tone: "empty" },
       ]
     : [];
+  const swap: Row = ["Swap", memory?.swap ? joined(memorySize(memory.swap.used)) : undefined];
   return (
     <>
       <header>
-        <Big quantity={memory ? memorySize(memory.used) : undefined} suffix={memory ? `/ ${joined(memorySize(memory.total)).replace(",0", "")}` : undefined} />
+        <Big quantity={memory ? memorySize(memory.used) : undefined} suffix={memory ? `/ ${roundMemory(memory.total)}` : undefined} />
         <Fact label={t("ramShare")} value={text(memory ? percent((100 * memory.used) / memory.total) : undefined)} />
-        {hasSwap && <Fact label="Swap" value={text(memory?.swap ? memorySize(memory.swap.used) : undefined)} />}
-        <PressureFact pressure={data.pressure} share={data.pressure_percent} />
       </header>
-      {chart(t("ramInUse"), [{ from: zeros(used), to: used, tone: "wash" }], [0, total], memory ? joined(memorySize(total)).replace(",0", "") : "")}
+      {chart(t("ramInUse"), [{ from: zeros(used), to: used, tone: "wash" }], [0, total], memory ? roundMemory(total) : "")}
       <div className="resource-parts" aria-hidden="true">
         {parts.map((part) => (
           <u key={part.label} data-tone={part.tone} style={{ flex: part.bytes }} />
@@ -213,6 +213,7 @@ function MemoryDetails({ data, sample, chart, hasSwap }: DetailsProps & { hasSwa
           </div>
         ))}
       </dl>
+      <Facts isList rows={[[t("pressure"), <PressureLevel pressure={data.pressure} share={data.pressure_percent} />], ...(hasSwap ? [swap] : [])]} />
       <Apps metric="memory" unit="RAM" format={(value) => joined(memorySize(value))} />
     </>
   );
@@ -225,11 +226,16 @@ function SwapDetails({ data, sample, chart }: DetailsProps) {
   return (
     <>
       <header>
-        <Big quantity={swap ? memorySize(swap.used) : undefined} suffix={swap ? `/ ${joined(memorySize(swap.total)).replace(",0", "")}` : undefined} />
+        <Big quantity={swap ? memorySize(swap.used) : undefined} suffix={swap ? `/ ${roundMemory(swap.total)}` : undefined} />
         <Fact label={t("compressed")} value={text(sample.memory ? memorySize(sample.memory.compressed) : undefined)} />
-        <PressureFact pressure={data.pressure} />
+        <div className="resource-fact">
+          {t("pressure")}
+          <b>
+            <PressureLevel pressure={data.pressure} />
+          </b>
+        </div>
       </header>
-      {chart(t("swapInUse"), [{ from: zeros(used), to: used, tone: "wash" }], [0, limit], joined(memorySize(limit)).replace(",0", ""))}
+      {chart(t("swapInUse"), [{ from: zeros(used), to: used, tone: "wash" }], [0, limit], roundMemory(limit))}
     </>
   );
 }
@@ -291,7 +297,7 @@ function NetworkDetails({ data, sample, chart }: DetailsProps) {
       ) : device.data && !device.data.link ? (
         <p className="fl-note">{t("noActiveConnection")}</p>
       ) : (
-        <Facts isList rows={linkRows(device.data?.link)} />
+        <LinkDetails link={device.data?.link} />
       )}
       {connection.failure ? <FailureNotice title={t("cannotReadTheConnection")} failure={connection.failure} /> : <ConnectionDetails connection={connection.data} />}
       <Apps metric="network" unit="" format={(value) => joined(transferRate(value))} />
@@ -356,9 +362,13 @@ function linkRows(link: ResourceDevice["link"] | undefined): Row[] {
     [t("totalReceived"), size(link?.received), t("sinceStartup")],
     [t("networkInterface"), link ? (link.port ? `${link.port} (${link.interface})` : link.interface) : undefined],
     [t("linkState"), state],
-    [t("hardwareAddress"), link?.hardware_address ?? undefined],
+    [t("hardwareAddress"), link?.hardware_address ?? undefined, link && !link.hardware_address ? t("hardwareAddressHidden") : undefined],
     ...addresses.map((address): Row => [t("localAddress"), address]),
   ];
+}
+
+export function LinkDetails({ link }: { link?: ResourceDevice["link"] }) {
+  return <Facts isList rows={linkRows(link)} />;
 }
 
 const milliseconds = (value: number | null) => (value === null ? undefined : `${decimalText(value)} ms`);
@@ -379,7 +389,7 @@ export function ConnectionDetails({ connection }: { connection?: Connection }) {
   );
 }
 
-type Row = [label: string, value: string | undefined, hint?: string];
+type Row = [label: string, value: ReactNode, hint?: string];
 
 function Facts({ rows, isList = false }: { rows: Row[]; isList?: boolean }) {
   return (
@@ -394,16 +404,13 @@ function Facts({ rows, isList = false }: { rows: Row[]; isList?: boolean }) {
   );
 }
 
-function PressureFact({ pressure, share = null }: { pressure: Resources["pressure"]; share?: number | null }) {
+function PressureLevel({ pressure, share = null }: { pressure: Resources["pressure"]; share?: number | null }) {
   return (
-    <div className="resource-fact">
-      {t("pressure")}
-      <b>
-        {pressure && pressure !== "normal" && <i className="resource-warning" />}
-        {pressure ? PRESSURE_LABELS[pressure] : MISSING}
-        {share !== null && ` ${joined(percent(share))}`}
-      </b>
-    </div>
+    <>
+      {pressure && pressure !== "normal" && <i className="resource-warning" />}
+      {pressure ? PRESSURE_LABELS[pressure] : MISSING}
+      {share !== null && ` ${joined(percent(share))}`}
+    </>
   );
 }
 

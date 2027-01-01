@@ -12,6 +12,7 @@ interface Screens {
   ResourceChips: unknown;
   ResourceDetails: unknown;
   ConnectionDetails: unknown;
+  LinkDetails: unknown;
   totalSize: (bytes: number) => string;
 }
 
@@ -22,7 +23,7 @@ const { outputFiles } = buildSync({
   export { createElement } from "react";
   export { renderToStaticMarkup } from "react-dom/server.edge";
   export { ResourceCard, ResourceChips } from "./ResourceStrip";
-  export { ConnectionDetails, ResourceDetails } from "./ResourceDetails";
+  export { ConnectionDetails, LinkDetails, ResourceDetails } from "./ResourceDetails";
   export { totalSize } from "../format";
 `,
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -123,11 +124,36 @@ test("RAM ghi phần trăm đang dùng và phần trăm áp lực", () => {
   assert.match(markup, /Bình thường 26%/);
 });
 
+test("bảng RAM để áp lực và Swap ở hàng riêng dưới biểu đồ, đầu bảng chỉ còn phần trăm đang dùng", () => {
+  const markup = draw(screens.ResourceDetails, { metric: "memory", data: { ...measured([sample(0, 10, 10)]), pressure_percent: 26 } });
+  const header = /<header>.*?<\/header>/s.exec(markup)![0];
+  assert.equal(header.match(/class="resource-fact"/g)?.length, 1);
+  assert.doesNotMatch(header, /Swap|Áp lực/);
+  assert.match(markup, /Áp lực<\/dt><dd>Bình thường 26%/);
+  assert.match(markup, /Swap<\/dt><dd>1,0 GB/);
+});
+
+test("tổng RAM tròn số thì không kèm phần thập phân ở cả hai ngôn ngữ", () => {
+  const markup = () => draw(screens.ResourceDetails, { metric: "memory", data: measured([sample(0, 10, 10)]) });
+  assert.match(markup(), /\/ 32 GB/);
+  screens.setLanguage("en");
+  try {
+    assert.match(markup(), /\/ 32 GB/);
+  } finally {
+    screens.setLanguage("vi");
+  }
+});
+
 test("chưa đọc được thiết bị thì từng hàng hiện dấu gạch chứ không hiện số 0", () => {
   const disk = draw(screens.ResourceDetails, { metric: "disk", data: measured([sample(0, 10, 10)]) });
   for (const label of ["Tổng đã đọc", "Tổng đã ghi", "Nhiệt độ", "Tình trạng"]) assert.match(disk, new RegExp(`${label}</dt><dd>—`));
   const network = draw(screens.ResourceDetails, { metric: "network", data: measured([sample(0, 10, 10)]) });
   for (const label of ["Giao diện", "Trạng thái", "Địa chỉ MAC", "IP nội bộ"]) assert.match(network, new RegExp(`${label}</dt><dd>—`));
+});
+
+test("địa chỉ MAC không đọc được thì hiện dấu gạch kèm lý do", () => {
+  const network = draw(screens.LinkDetails, { link: { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: null, addresses: [], received: 1, sent: 1 } });
+  assert.match(network, /title="macOS không cho FLOW đọc địa chỉ này"><dt>Địa chỉ MAC<\/dt><dd>—/);
 });
 
 test("bảng thanh menu nối các lần đo ổ đĩa thưa thành một đường và vẫn đứt khi nghỉ lâu", () => {

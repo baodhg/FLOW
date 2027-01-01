@@ -21,7 +21,7 @@
 .resource-pair > div > span { display: flex; align-items: center; font-size: 11px; color: var(--fl-muted); }
 .resource-fact { text-align: right; font-size: 11px; color: var(--fl-muted); white-space: nowrap; }
 .resource-fact b { display: block; font-size: 13px; color: var(--fl-ink); }
-.resources :is(.resource-fact span, .resource-pair > div > span, .resource-legend) i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2.5px; background: var(--tone); }
+.resources :is(.resource-fact span, .resource-pair > div > span, .resource-legend) i[data-tone] { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2.5px; background: var(--tone); }
 .resource-legend [data-tone="empty"] { box-shadow: 0 0 0 0.5px var(--fl-muted); }
 .resource-warning { display: inline-block; margin-right: 5px; border: 4.5px solid transparent; border-top: 0; border-bottom: 8px solid var(--fl-brand-orange); }
 
