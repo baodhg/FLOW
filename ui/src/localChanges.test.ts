@@ -58,6 +58,8 @@ test("phần của một agent chỉ gồm dòng của nó và nêu tệp còn d
 test("nêu lý do chưa commit được", () => {
   const changes: LocalChanges = { branch: "main", head: "1", upstream: null, ahead: 0, behind: 0, pending: null, conflicts: [], staged_revision: "r", staged: report([file("a.ts")]), unstaged: report([]), stamps: {} };
   assert.equal(commitBlocker(changes, "feat: a"), undefined);
+  assert.equal(commitBlocker({ ...changes, is_settled: false }, "feat: a"), undefined);
+  assert.equal(commitBlocker({ ...changes, is_settled: false, staged_revision: null }, "feat: a"), "Tệp đang thay đổi, đang đọc lại");
   assert.equal(commitBlocker(changes, "  "), "Chưa có nội dung commit");
   assert.equal(commitBlocker({ ...changes, staged: report([]) }, "a"), "Chưa stage tệp nào");
   assert.equal(commitBlocker({ ...changes, conflicts: ["a.ts"] }, "a"), "Còn tệp xung đột");
@@ -122,6 +124,7 @@ test("menu Commit khoá đúng mục và nêu lý do", () => {
   const blocked = (data: Partial<LocalChanges>, message: string, isOwn = false) => Object.fromEntries(commitChoices({ ...changes, ...data }, message, isOwn, "github.com/o/r").map(({ id, blocker }) => [id, blocker]));
   assert.deepEqual(blocked({}, "x"), { amend: undefined, push: undefined, sync: undefined, pull_request: undefined });
   assert.equal(blocked({}, "").amend, undefined);
+  assert.deepEqual(Object.values(blocked({ is_settled: false, staged_revision: null }, "x")), Array(4).fill("Tệp đang thay đổi, đang đọc lại"));
   assert.equal(blocked({}, "").push, "Chưa có nội dung commit");
   assert.equal(blocked({ staged: report([]) }, "đổi tên").amend, undefined);
   assert.equal(blocked({ staged: report([]) }, "").amend, "Chưa có gì để amend");
