@@ -33,7 +33,7 @@ Người dùng chốt ngày 2026-12-31 cho các bản tiếp theo, tới khi có
 Chép danh sách này vào PR `chore: release vX.Y.Z` và ghi kết quả từng mục. Mục nào không đạt thì chưa phát hành.
 
 1. **Commit:** chọn một commit trên `main` và ghi mã đầy đủ. Mọi kiểm tra dưới đây chạy trên đúng commit đó.
-2. **CI:** job Ubuntu xanh. Job macOS xanh, hoặc bị huỷ vì không có máy và đã chạy đủ lệnh trên máy Mac.
+2. **CI:** job Ubuntu xanh. Job macOS xanh, hoặc bị huỷ vì không có máy và đã chạy đủ lệnh trên máy Mac. `node .github/scripts/dependency_advisories.mjs` thoát với mã 0; mã 2 là chưa kiểm được, phải chạy lại.
 3. **Dựng sạch:** clone mới vào thư mục trống, thư mục nhà và cache riêng. Chạy `npm ci` trong `ui/` rồi `node .github/scripts/release_bundle.mjs`; lệnh phải thoát 0.
 4. **Dựng lại:** làm lại bước 3 ở đường dẫn khác, so SHA-256 từng tệp.
 5. **Chạy thử:** mở app bằng thư mục nhà trống với một repo tạm; chạy `flow-local doctor` và `search`. Không có lỗi ra stderr.
