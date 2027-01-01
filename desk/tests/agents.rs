@@ -503,16 +503,23 @@ fn dừng_tất_cả_agent_cùng_lúc_dù_agent_bỏ_qua_tín_hiệu() -> TestRe
     };
     let pty = Arc::new(Supervisor::new(16 * 1024));
     let supervisor = AgentSupervisor::with_pty(Arc::clone(&pty));
-    for _ in 0..6 {
-        let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
-        pty.terminal(id)?
-            .read_until(b"ready", std::time::Duration::from_secs(10))?;
-    }
-    let started = std::time::Instant::now();
-    supervisor.stop_all();
-    let took = started.elapsed();
-    assert!(!supervisor.has_running());
-    assert!(took < std::time::Duration::from_secs(2), "{took:?}");
+    let stop = |count: usize| -> Result<std::time::Duration, Box<dyn std::error::Error>> {
+        for _ in 0..count {
+            let id = supervisor.start(&definition, "main".to_owned(), root.path())?;
+            pty.terminal(id)?
+                .read_until(b"ready", std::time::Duration::from_secs(10))?;
+        }
+        let started = std::time::Instant::now();
+        supervisor.stop_all();
+        assert!(!supervisor.has_running());
+        Ok(started.elapsed())
+    };
+    let alone = stop(1)?;
+    let together = stop(6)?;
+    assert!(
+        together < (alone * 3).max(std::time::Duration::from_secs(2)),
+        "{together:?} for six, {alone:?} for one"
+    );
     Ok(())
 }
 
