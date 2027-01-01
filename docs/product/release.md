@@ -88,7 +88,7 @@ Lệnh dựng thường trong README không đổi tiền tố, nên app tự d�
 | Việc | Vì sao chưa phát được app | Cần gì |
 |---|---|---|
 | Ký Developer ID và notarize | App dựng ra chỉ có chữ ký do linker tạo, cả gói chưa được ký; macOS từ chối khi kiểm bằng `spctl` | Tài khoản Apple Developer, bước ký và kiểm theo ADR-0017 |
-| Bản macOS tối thiểu | `Info.plist` và binary cùng ghi 11.0, mức thấp nhất binary nhận; mới thử trên 27.3 | Người dùng chốt bản tối thiểu và thử trên đúng bản đó |
+| Bản macOS tối thiểu | Người dùng chốt 11.0 ngày 2027-01-01 vì đó là mức thấp nhất binary nhận (`minos` 11.0). `release_bundle.mjs` dừng khi `Info.plist` và binary ghi khác nhau. Mới thử trên 27.3 | Thử trên một máy chạy đúng 11.0 |
 | Mac Intel | Chưa dựng, chưa thử | Quyết định có hỗ trợ hay không, và máy để thử |
 | Desk trên Linux, FLOW trên Windows | Chưa thử | Quyết định riêng |
 | Cài bản mới ngay trong Desk | REQ-044 mới là đề xuất | Người dùng chốt REQ-044 sau khi ký được |
