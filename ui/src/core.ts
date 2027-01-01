@@ -716,28 +716,38 @@ export type Span = "two_minutes" | "quarter_hour" | "hour" | "day";
 
 export interface Resources {
   interval_seconds: number;
+  refresh_seconds: number;
   span_seconds: number;
   step_seconds: number;
   newest_at: number | null;
   facts: { load: [number, number, number] | null; booted_at: number | null; volume: { total: number; free: number } | null };
   samples: ResourceSample[];
+  current: ResourceSample | null;
   pressure: "normal" | "warning" | "critical" | null;
+  pressure_percent: number | null;
   core_groups: { kind: "efficiency" | "performance" | "super"; cores: number[] }[];
 }
 
-export type Metric = "cpu" | "memory" | "network";
+export type Metric = "cpu" | "memory" | "disk" | "network";
+
+export interface ResourceDevice {
+  processor_temperature: number | null;
+  drive: { name: string | null; read: number | null; written: number | null; temperature: number | null; health: number | null; is_verified: boolean | null } | null;
+  link: { interface: string; port: string | null; is_active: boolean | null; hardware_address: string | null; addresses: string[]; received: number | null; sent: number | null } | null;
+}
 
 export interface AppUsage {
   name: string;
   processes: number;
   value: number;
-  network: Rates | null;
+  rates: Rates | null;
   members: { name: string; pid: number; value: number }[];
 }
 
 export interface AppList {
   apps: AppUsage[];
   total: number;
+  unreadable: number;
   measuring: boolean;
 }
 
@@ -863,6 +873,8 @@ interface Commands extends McpCommands, UsageCommands {
   save_inbox_settings: { input: { settings: InboxSettings }; output: InboxSettings };
   resources: { input: { span: Span }; output: Resources };
   resource_apps: { input: { metric: Metric }; output: AppList };
+  resource_device: { input: { metric: Metric }; output: ResourceDevice };
+  fit_resources: { input: { height: number }; output: null };
   close_resources: { input: undefined; output: null };
   list_past_sessions: { input: { query: string; reload: boolean }; output: Success<PastSessionList> };
   read_past_session: { input: { id: string; before: number | null }; output: Success<PastSessionPage> };
@@ -949,6 +961,8 @@ export const readFileDiff = (worktree: string, path: string, before: FileVersion
 export const readVersion = (worktree: string, path: string, version: FileVersion) => call("read_version", { worktree, path, version });
 export const readResources = (span: Span) => call("resources", { span });
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });
+export const readResourceDevice = (metric: Metric) => call("resource_device", { metric });
+export const fitResources = (height: number) => call("fit_resources", { height });
 export const closeResources = () => call("close_resources");
 
 export const writeTerminal = (id: number, input: string) => call("write_terminal", { id, input });

@@ -217,6 +217,10 @@ pub fn configure<R: Runtime>(
             #[cfg(target_os = "macos")]
             monitor::resource_apps,
             #[cfg(target_os = "macos")]
+            monitor::resource_device,
+            #[cfg(target_os = "macos")]
+            panel::fit_resources,
+            #[cfg(target_os = "macos")]
             panel::close_resources,
         ])
         .setup(|app| {

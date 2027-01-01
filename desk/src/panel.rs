@@ -1,16 +1,18 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use flow_local::error::{Error, ErrorCode};
 use objc2_app_kit::{
     NSApplication, NSWindowAnimationBehavior, NSWindowButton, NSWindowCollectionBehavior,
 };
 use objc2_foundation::MainThreadMarker;
 use serde_json::{Map, Value};
 use tauri::{
-    AppHandle, LogicalPosition, Manager, Rect, Runtime, TitleBarStyle, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Rect, Runtime, TitleBarStyle, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
+use crate::answer::{Answer, answer};
 use crate::language::Language;
 use crate::menu_bar::{self, Tab};
 use crate::monitor::{Monitor, held};
@@ -21,6 +23,7 @@ const LABEL: &str = "resources";
 const TITLES: [&str; 2] = ["FLOW · Resources", "FLOW · Tài nguyên"];
 const WIDTH: f64 = 356.0;
 const HEIGHT: f64 = 488.0;
+const LOWEST: f64 = 200.0;
 const GAP: f64 = 6.0;
 const SAME_CLICK: Duration = Duration::from_millis(400);
 
@@ -45,6 +48,42 @@ pub fn close<R: Runtime>(app: &AppHandle<R>) {
 #[tauri::command]
 pub fn close_resources<R: Runtime>(app: AppHandle<R>) {
     close(&app);
+}
+
+#[tauri::command]
+pub fn fit_resources<R: Runtime>(height: f64, app: AppHandle<R>) -> Answer<()> {
+    answer("fit_resources", |_| {
+        let Some(window) = app.get_webview_window(LABEL) else {
+            return Ok(());
+        };
+        fit(&window, height).map_err(|error| {
+            Error::new(
+                ErrorCode::Internal,
+                format!("cannot resize the resource panel: {error}"),
+            )
+        })
+    })
+}
+
+fn fit<R: Runtime>(window: &WebviewWindow<R>, height: f64) -> tauri::Result<()> {
+    let room = window.current_monitor()?.map_or(HEIGHT, |screen| {
+        let scale = screen.scale_factor();
+        let bottom = screen.position().to_logical::<f64>(scale).y
+            + screen.size().to_logical::<f64>(scale).height;
+        let top = window
+            .outer_position()
+            .map_or(0.0, |place| place.to_logical::<f64>(scale).y);
+        bottom - top - GAP
+    });
+    window.set_size(LogicalSize::new(WIDTH, fitting(height, room)))
+}
+
+fn fitting(height: f64, room: f64) -> f64 {
+    if height.is_finite() {
+        height.ceil().min(room).max(LOWEST)
+    } else {
+        HEIGHT
+    }
 }
 
 pub fn toggle<R: Runtime>(app: &AppHandle<R>, anchor: Rect, tab: Tab) -> tauri::Result<()> {
@@ -116,7 +155,14 @@ fn page(tab: Tab, look: &Map<String, Value>) -> String {
 
 fn place<R: Runtime>(app: &AppHandle<R>, anchor: Rect) -> tauri::Result<LogicalPosition<f64>> {
     let corner = anchor.position.to_physical::<f64>(1.0);
-    let monitor = app.monitor_from_point(corner.x, corner.y)?;
+    let monitor = app.available_monitors()?.into_iter().find(|screen| {
+        let (at, size) = (screen.position(), screen.size());
+        holds(
+            (f64::from(at.x), f64::from(at.y)),
+            (f64::from(size.width), f64::from(size.height)),
+            (corner.x, corner.y),
+        )
+    });
     let scale = monitor.as_ref().map_or(1.0, |found| found.scale_factor());
     let position = anchor.position.to_logical::<f64>(scale);
     let size = anchor.size.to_logical::<f64>(scale);
@@ -128,6 +174,10 @@ fn place<R: Runtime>(app: &AppHandle<R>, anchor: Rect) -> tauri::Result<LogicalP
         beside(position.x + size.width / 2.0, screen),
         position.y + size.height + GAP,
     ))
+}
+
+fn holds(at: (f64, f64), size: (f64, f64), point: (f64, f64)) -> bool {
+    (at.0..at.0 + size.0).contains(&point.0) && (at.1..at.1 + size.1).contains(&point.1)
 }
 
 fn follow<R: Runtime>(window: &WebviewWindow<R>) {
@@ -218,6 +268,22 @@ mod tests {
         assert!(!closes_on_click(closed, Tab::Memory, click));
         assert!(!closes_on_click(closed, Tab::Cpu, now + SAME_CLICK));
         assert!(!closes_on_click(None, Tab::Cpu, now));
+    }
+
+    #[test]
+    fn mục_ở_nửa_phải_màn_hình_hai_điểm_ảnh_vẫn_tìm_ra_màn_hình() {
+        let size = (3024.0, 1964.0);
+        assert!(holds((0.0, 0.0), size, (1602.0, 0.0)));
+        assert!(!holds((0.0, 0.0), size, (3024.0, 0.0)));
+        assert!(holds((-1920.0, 0.0), (1920.0, 1080.0), (-5.0, 0.0)));
+    }
+
+    #[test]
+    fn bảng_cao_theo_nội_dung_nhưng_không_vượt_màn_hình() {
+        assert_eq!(fitting(612.3, 900.0), 613.0);
+        assert_eq!(fitting(1400.0, 900.0), 900.0);
+        assert_eq!(fitting(20.0, 900.0), LOWEST);
+        assert_eq!(fitting(f64::NAN, 900.0), HEIGHT);
     }
 
     #[test]

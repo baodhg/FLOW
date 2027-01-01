@@ -100,6 +100,8 @@ const COMMANDS: &[&str] = &[
     "resume_past_session",
     "resources",
     "resource_apps",
+    "resource_device",
+    "fit_resources",
     "close_resources",
 ];
 

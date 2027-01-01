@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use flow_local::monitor::{Pressure, Rates, Sample};
+use flow_local::monitor::{Pressure, Rates, Sample, Volume};
 use objc2::rc::Retained;
 use objc2::{AllocAnyThread, MainThreadOnly};
 use objc2_app_kit::{
@@ -29,6 +29,7 @@ const QUIT: &str = "quit";
 pub enum Tab {
     Cpu,
     Memory,
+    Disk,
     Network,
 }
 
@@ -37,6 +38,7 @@ impl Tab {
         match self {
             Self::Cpu => "cpu",
             Self::Memory => "memory",
+            Self::Disk => "disk",
             Self::Network => "network",
         }
     }
@@ -67,17 +69,17 @@ thread_local! {
     static LOOKS: RefCell<HashMap<Tab, Look>> = RefCell::default();
 }
 
-pub type Faces = [(Tab, Face); 3];
+pub type Faces = [(Tab, Face); 4];
 
 pub struct MenuBar<R: Runtime> {
     items: Vec<(Tab, TrayIcon<R>, Option<Face>)>,
 }
 
 pub fn unknown() -> Faces {
-    faces(None, None, None, None)
+    faces(None, None, None, None, None)
 }
 
-pub fn read(sample: &Sample, pressure: Option<Pressure>) -> Faces {
+pub fn read(sample: &Sample, volume: Option<Volume>, pressure: Option<Pressure>) -> Faces {
     faces(
         sample
             .cpu
@@ -88,6 +90,9 @@ pub fn read(sample: &Sample, pressure: Option<Pressure>) -> Faces {
             .as_ref()
             .filter(|memory| memory.total > 0)
             .map(|memory| 100.0 * memory.used as f64 / memory.total as f64),
+        volume.filter(|volume| volume.total > 0).map(|volume| {
+            100.0 * volume.total.saturating_sub(volume.free) as f64 / volume.total as f64
+        }),
         sample.network,
         pressure,
     )
@@ -96,6 +101,7 @@ pub fn read(sample: &Sample, pressure: Option<Pressure>) -> Faces {
 fn faces(
     cpu: Option<f64>,
     memory: Option<f64>,
+    disk: Option<f64>,
     network: Option<Rates>,
     pressure: Option<Pressure>,
 ) -> Faces {
@@ -117,6 +123,14 @@ fn faces(
                 label: "RAM",
                 value: percent(memory),
                 is_tight: matches!(pressure, Some(Pressure::Warning | Pressure::Critical)),
+            },
+        ),
+        (
+            Tab::Disk,
+            Face::Usage {
+                label: "SSD",
+                value: percent(disk),
+                is_tight: false,
             },
         ),
         (
@@ -201,6 +215,7 @@ fn id(tab: Tab) -> &'static str {
     match tab {
         Tab::Cpu => "flow-cpu",
         Tab::Memory => "flow-memory",
+        Tab::Disk => "flow-disk",
         Tab::Network => "flow-network",
     }
 }
@@ -356,8 +371,8 @@ mod tests {
     }
 
     fn traffic(faces: &Faces) -> (&str, &str) {
-        match &faces[2] {
-            (Tab::Network, Face::Traffic { sent, received }) => (sent, received),
+        match faces.iter().find(|face| face.0 == Tab::Network) {
+            Some((_, Face::Traffic { sent, received })) => (sent, received),
             other => panic!("{other:?}"),
         }
     }
@@ -372,9 +387,10 @@ mod tests {
             gpu: None,
             disk: None,
         };
-        let faces = read(&sample, None);
+        let faces = read(&sample, None, None);
         assert_eq!(usage(&faces, Tab::Cpu), ("—", false));
         assert_eq!(usage(&faces, Tab::Memory), ("—", false));
+        assert_eq!(usage(&faces, Tab::Disk), ("—", false));
         assert_eq!(traffic(&faces), ("— ↑", "— ↓"));
     }
 
@@ -402,7 +418,15 @@ mod tests {
             gpu: None,
             disk: None,
         };
-        let faces = read(&sample, Some(Pressure::Warning));
+        let faces = read(
+            &sample,
+            Some(Volume {
+                total: 1000,
+                free: 440,
+            }),
+            Some(Pressure::Warning),
+        );
+        assert_eq!(usage(&faces, Tab::Disk), ("56%", false));
         assert_eq!(usage(&faces, Tab::Cpu), ("38%", false));
         assert_eq!(usage(&faces, Tab::Memory), ("83%", true));
         assert_eq!(traffic(&faces), ("24 KB/s ↑", "1,5 MB/s ↓"));

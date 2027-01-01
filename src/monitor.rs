@@ -225,7 +225,7 @@ fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     (count > 0.0).then_some(sum / count)
 }
 
-fn average(samples: &[Sample]) -> Option<Sample> {
+pub fn average(samples: &[Sample]) -> Option<Sample> {
     let at = samples.last()?.at;
     let cpus: Vec<&Cpu> = samples.iter().filter_map(|s| s.cpu.as_ref()).collect();
     let memory: Vec<&MemoryUse> = samples.iter().filter_map(|s| s.memory.as_ref()).collect();
@@ -414,6 +414,11 @@ impl Sampler {
 
 pub fn pressure() -> Option<Pressure> {
     parse_pressure(&sysctl("kern.memorystatus_vm_pressure_level")?)
+}
+
+pub fn pressure_percent() -> Option<u8> {
+    let free: u8 = sysctl("kern.memorystatus_level")?.parse().ok()?;
+    100_u8.checked_sub(free)
 }
 
 pub fn core_groups() -> Vec<CoreGroup> {
@@ -726,6 +731,11 @@ mod tests {
             ]
         );
         assert_eq!(kinds(&["E", "X"]), []);
+    }
+
+    #[test]
+    fn phần_trăm_áp_lực_bộ_nhớ_đọc_được_trên_máy_thật() {
+        assert!(pressure_percent().unwrap() <= 100);
     }
 
     #[test]
