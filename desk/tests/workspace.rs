@@ -1790,7 +1790,7 @@ fn hỏi_lại_sau_khi_đổi_repo_bị_chặn_trước_khi_dùng_model() {
     desk.app.state::<Selection>().choose(&other).unwrap();
     let request = json!({
         "root": bench.at("repo"),
-        "request": {"query_id": "retry", "question": "old", "worktree": ".", "server": "invalid", "harness": false},
+        "request": {"query_id": "retry", "question": "old", "worktree": ".", "server": "invalid", "harness": false, "budget_tokens": 32000, "excerpts": 8},
         "output": "__CHANNEL__:12"
     });
     let refusal = desk.call("ask_stream", request.clone()).unwrap_err();
@@ -1800,8 +1800,28 @@ fn hỏi_lại_sau_khi_đổi_repo_bị_chặn_trước_khi_dùng_model() {
     );
     let mut current = request;
     current["root"] = json!(other);
-    let invalid = desk.call("ask_stream", current).unwrap_err();
+    let invalid = desk.call("ask_stream", current.clone()).unwrap_err();
     assert_eq!(invalid["error"]["code"], "invalid_argument");
+    for (field, value) in [
+        ("budget_tokens", 7_999),
+        ("budget_tokens", 32_001),
+        ("excerpts", 0),
+        ("excerpts", 21),
+    ] {
+        let mut outside = current.clone();
+        outside["request"][field] = json!(value);
+        let refusal = desk.call("ask_stream", outside).unwrap_err();
+        assert!(
+            refusal
+                .to_string()
+                .contains(&format!("{field} is {value}; expected")),
+            "{refusal}"
+        );
+    }
+    let mut text = current;
+    text["request"]["budget_tokens"] = json!("many");
+    let refusal = desk.call("ask_stream", text).unwrap_err();
+    assert!(refusal.to_string().contains("many"), "{refusal}");
 }
 
 #[test]

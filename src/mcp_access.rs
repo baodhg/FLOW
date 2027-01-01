@@ -162,16 +162,16 @@ impl Repository {
             (opened.dev(), opened.ino()) == (info.dev(), info.ino()),
             "MCP permission file changed"
         );
-        let grant: Grant = serde_json::from_reader(file)?;
+        let grant: Grant =
+            serde_json::from_reader(file).context("the MCP permission file is not valid JSON")?;
         ensure!(
             grant.root == self.root,
             "permission belongs to a different repository"
         );
         if let Some(path) = &grant.harness {
-            ensure!(
-                trusted_program(path, &self.root)? == *path,
-                "Harness path changed"
-            );
+            let program = trusted_program(path, &self.root)
+                .context("the saved Harness program cannot be used")?;
+            ensure!(program == *path, "Harness path changed");
         }
         Ok(Some(grant))
     }
@@ -234,6 +234,8 @@ pub struct DeskAccess {
     pub worktrees: WorktreeAccess,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub harness: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
 }
 
 impl DeskAccess {
@@ -249,6 +251,10 @@ impl DeskAccess {
             );
             repository.grant_if_present()
         });
+        let problem = match &grant {
+            Err(error) => Some(error.to_string()),
+            Ok(_) => None,
+        };
         let (level, worktrees, harness) = match grant {
             Ok(None) => (DeskLevel::None, WorktreeAccess::Inactive, None),
             Ok(Some(grant)) if grant.level == Level::Local && grant.valid_local_key().is_some() => {
@@ -272,11 +278,16 @@ impl DeskAccess {
             }
             _ => (DeskLevel::Unreadable, WorktreeAccess::Unknown, None),
         };
+        let problem = problem.or_else(|| {
+            matches!(level, DeskLevel::Unreadable)
+                .then(|| "the saved permission and its local key do not match".to_owned())
+        });
         Self {
             root: root.to_string_lossy().into_owned(),
             level,
             worktrees,
             harness,
+            problem,
         }
     }
 }

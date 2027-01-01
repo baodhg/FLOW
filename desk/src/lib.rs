@@ -204,6 +204,8 @@ pub fn configure<R: Runtime>(
             commands::read_agent_usage,
             commands::set_usage_source,
             commands::list_mcp_servers,
+            commands::read_mcp_access,
+            commands::read_harness_status,
             commands::read_mcp_paste,
             commands::add_mcp_servers,
             commands::check_mcp_servers,

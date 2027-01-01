@@ -332,6 +332,12 @@ struct OwnGroup {
     members: Vec<OwnServer>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct McpAccess {
+    pub access: Vec<DeskAccess>,
+    pub unread_repos: Vec<UnreadableRepository>,
+}
+
 #[derive(Clone)]
 pub struct McpServers {
     file: SettingsFile,
@@ -356,6 +362,17 @@ impl McpServers {
         parsed(&entries(&self.file.read()?)?)
     }
 
+    pub fn access(&self, scene: &McpScene) -> McpAccess {
+        McpAccess {
+            access: scene
+                .repos
+                .iter()
+                .map(|root| DeskAccess::read(Path::new(root), &self.home))
+                .collect(),
+            unread_repos: scene.unread_repos.clone(),
+        }
+    }
+
     pub fn list(&self, scene: &McpScene) -> Result<McpList> {
         let (mut servers, broken) = self.stored()?;
         servers.sort_by(|one, other| (urgency(one), &one.name).cmp(&(urgency(other), &other.name)));
@@ -370,11 +387,10 @@ impl McpServers {
             unread,
             in_projects,
         } = read_own_servers(&self.home);
-        let access: Vec<_> = scene
-            .repos
-            .iter()
-            .map(|root| DeskAccess::read(Path::new(root), &self.home))
-            .collect();
+        let McpAccess {
+            access,
+            unread_repos,
+        } = self.access(scene);
         Ok(McpList {
             flow_mcp: FlowMcp {
                 worktree_repos: access
@@ -413,7 +429,7 @@ impl McpServers {
                 })
                 .collect(),
             repos,
-            unread_repos: scene.unread_repos.clone(),
+            unread_repos,
         })
     }
 

@@ -72,6 +72,8 @@
     "allow-read-check-log",
     "allow-reveal-file",
     "allow-list-mcp-servers",
+    "allow-read-mcp-access",
+    "allow-read-harness-status",
     "allow-read-mcp-paste",
     "allow-add-mcp-servers",
     "allow-check-mcp-servers",

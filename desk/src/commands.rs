@@ -23,13 +23,13 @@ use crate::agent_launch::{AgentChange, Family};
 use crate::agent_runtime::{AgentPlace, AgentRequest, AgentRuntime};
 use crate::agents::{AgentLaunchFailure, AgentList, AgentSessionInfo};
 use crate::answer::{Answer, answer};
-use crate::ask::{AskEvent, AskRequest, AskSessions};
+use crate::ask::{AskEvent, AskRequest, AskSessions, HarnessStatus};
 use crate::branches::BranchStatus;
 use crate::folder::{OpenedFolder, Selection};
 use crate::folder_changes::{self, FolderChanges};
 use crate::inbox::{InboxSettings, InboxState};
 use crate::mcp_paste::McpPaste;
-use crate::mcp_servers::{McpChange, McpList, McpMove, McpScene, McpServers};
+use crate::mcp_servers::{McpAccess, McpChange, McpList, McpMove, McpScene, McpServers};
 use crate::places::{Place, allowed_folders, worktree_folder};
 use crate::review::{self, WorktreeList};
 use crate::settings::SettingsFile;
@@ -1059,6 +1059,30 @@ pub fn list_mcp_servers(
 ) -> Answer<McpList> {
     answer("list_mcp_servers", |_| {
         mcp.list(&mcp_scene(&selection, &agents)?)
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_mcp_access(
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+    mcp: State<'_, McpServers>,
+) -> Answer<McpAccess> {
+    answer("read_mcp_access", |_| {
+        Ok(mcp.access(&mcp_scene(&selection, &agents)?))
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_harness_status(
+    selection: State<'_, Selection>,
+    agents: State<'_, AgentRuntime>,
+) -> Answer<HarnessStatus> {
+    answer("read_harness_status", |_| {
+        Ok(HarnessStatus::read(
+            &selection.root()?,
+            &agents.registry.path,
+        ))
     })
 }
 

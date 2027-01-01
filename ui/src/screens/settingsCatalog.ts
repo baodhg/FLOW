@@ -1,4 +1,5 @@
 import { fold } from "../kit";
+import { count } from "../format.ts";
 import { LANGUAGES, t } from "../language.ts";
 
 export type SettingValue = string | number | boolean;
@@ -142,9 +143,9 @@ export const SETTINGS = define({
     get label() { return t("contextBudget"); },
     get detail() { return t("aLargerBudgetMeansALonger"); },
     keywords: "budget token context",
-    initial: 8000,
-    min: 2000,
-    max: 28000,
+    initial: 32000,
+    min: 8000,
+    max: 32000,
     step: 1000,
     get unit() { return t("tokenUnit"); },
   },
@@ -153,9 +154,9 @@ export const SETTINGS = define({
     get label() { return t("maximumCodePassages"); },
     get detail() { return t("passagesOverTheBudgetAreStill"); },
     get keywords() { return t("limitChunkPassage"); },
-    initial: 12,
+    initial: 8,
     min: 1,
-    max: 40,
+    max: 20,
     step: 1,
     get unit() { return t("passages"); },
   },
@@ -177,7 +178,7 @@ export const SETTINGS = define({
   },
 });
 
-export type ModuleId = "updates" | "appearance" | "layout" | "shortcuts" | "search" | "context" | "model" | "harness" | "agent" | "worktree" | "mcp" | "sharing" | "safety" | "data";
+export type ModuleId = "updates" | "appearance" | "layout" | "shortcuts" | "search" | "context" | "model" | "harness" | "agent" | "worktree" | "mcp" | "safety" | "data";
 
 export interface Module {
   id: ModuleId;
@@ -201,7 +202,6 @@ export const MODULES: Module[] = [
   { id: "agent", title: "Agent", get detail() { return t("programsThatRunInAgentSessions"); }, get group() { return t("connections"); }, keywords: "claude codex opencode agy antigravity gemini", settings: [] },
   { id: "worktree", title: "Worktree", get detail() { return t("commandsRunWhenAnAgentWorktree"); }, get group() { return t("connections"); }, get keywords() { return t("setupArchiveCopyShared"); }, settings: [] },
   { id: "mcp", title: "MCP", get detail() { return t("serversSharedByEveryAgentOn"); }, get group() { return t("connections"); }, get keywords() { return t("serverToolClaudeCodexOpencodeUrl"); }, settings: [] },
-  { id: "sharing", get title() { return t("mcpSharing"); }, get detail() { return t("whatOtherAgentsCanReadIn"); }, get group() { return t("connections"); }, get keywords() { return t("agentPermissionLocalOnlyStandardExtended"); }, settings: [] },
   { id: "updates", get title() { return t("updatesAndNetwork"); }, get detail() { return t("whatDeskConnectsTo"); }, get group() { return t("system"); }, get keywords() { return t("versionReleaseUpdatePullRequestCi"); }, settings: [] },
   { id: "safety", get title() { return t("safety"); }, get detail() { return t("safeguardsAreAlwaysOnAndCannot"); }, get group() { return t("system"); }, get keywords() { return t("secretLoopbackRedact"); }, settings: [] },
   { id: "data", get title() { return t("settingsData"); }, get detail() { return t("whatDiffersFromTheDefault"); }, get group() { return t("system"); }, get keywords() { return t("jsonResetDefaultCopy"); }, settings: [] },
@@ -234,25 +234,7 @@ export const SAFEGUARDS = [
   { get label() { return t("doNotFollowLinksOutOf"); }, get detail() { return t("symbolicLinksAreNotRead"); } },
 ];
 
-export const LEVELS = [
-  { value: "local_only", get label() { return t("localOnly"); } },
-  { value: "standard", get label() { return t("standard"); } },
-  { value: "extended", get label() { return t("extended"); } },
-] as const;
-export type Level = (typeof LEVELS)[number]["value"];
-
-export const SHARED_DATA = [
-  { get label() { return t("codePassagesAndProjectRules"); }, from: 1 },
-  { get label() { return t("personalMemoryAndInternalPlans"); }, from: 2 },
-  { get label() { return t("machineDetails"); }, from: 3 },
-  { get label() { return t("detectedSecrets"); }, from: 3 },
-];
-
-export const isLevel = (value: unknown): value is Level => LEVELS.some((level) => level.value === value);
-export const sharingKey = (repo: string) => `sharing.${repo}`;
-
 export function isUsable(id: string, value: unknown): value is SettingValue {
-  if (id.startsWith("sharing.")) return isLevel(value) && value !== "local_only";
   const setting = Object.hasOwn(SETTINGS, id) ? (SETTINGS[id as SettingId] as Setting) : undefined;
   if (!setting) return false;
   if (setting.kind === "toggle") return typeof value === "boolean";
@@ -266,10 +248,25 @@ export function valueOf(overrides: Overrides, id: SettingId): SettingValue {
   return isUsable(id, value) ? value : SETTINGS[id].initial;
 }
 
+export interface AskLimits {
+  budget: number;
+  excerpts: number;
+}
+
+export const isAskLimit = (id: string) => id === "context.budget_tokens" || id === "context.chunk_limit";
+
+export function askLimits(overrides: Overrides): AskLimits | { problem: string } {
+  for (const id of ["context.budget_tokens", "context.chunk_limit"] as const) {
+    if (!Object.hasOwn(overrides, id) || isUsable(id, overrides[id])) continue;
+    const { label, min, max } = SETTINGS[id];
+    return { problem: t("settingOutOfRange", { setting: label, value: JSON.stringify(overrides[id]), min: count(min), max: count(max) }) };
+  }
+  return { budget: valueOf(overrides, "context.budget_tokens") as number, excerpts: valueOf(overrides, "context.chunk_limit") as number };
+}
+
 export function withValue(overrides: Overrides, id: string, value: SettingValue): Overrides {
   const { [id]: _previous, ...rest } = overrides;
-  const initial = id.startsWith("sharing.") ? "local_only" : SETTINGS[id as SettingId].initial;
-  return value === initial ? rest : { ...rest, [id]: value };
+  return value === SETTINGS[id as SettingId].initial ? rest : { ...rest, [id]: value };
 }
 
 export const isOverrides = (value: unknown): value is Overrides => typeof value === "object" && value !== null && !Array.isArray(value);

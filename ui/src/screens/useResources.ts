@@ -13,7 +13,7 @@ export interface Answer<T> {
   failure?: Failure;
 }
 
-function usePolling<T>(read: () => Promise<T>, nextDelay: (data?: T) => number, key: string): Answer<T> {
+export function usePolling<T>(read: () => Promise<T>, nextDelay: (data?: T) => number, key: string): Answer<T> {
   const [state, setState] = useState<Answer<T> & { key: string }>({ key });
   useEffect(() => pollWhileVisible({
     clock: pageClock,

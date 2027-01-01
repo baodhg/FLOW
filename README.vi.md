@@ -47,8 +47,6 @@ Desk đã dùng được và vẫn đang làm tiếp. Phần đã có:
 | Thống kê token | Xem số token từ nhật ký trên máy của những agent được hỗ trợ, sau khi bạn bật từng nguồn |
 | Kiểm tra bản mới | Nhận thông báo khi có bản mới. FLOW không tự tải hay cài |
 
-Các mục Chia sẻ và Harness trên thanh trạng thái của Desk còn là dữ liệu mẫu và có ghi rõ.
-
 ### AI local
 
 `flow-local ask` trả lời câu hỏi về mã bằng model chạy ngay trên máy bạn. FLOW chỉ gửi câu hỏi và mã tới địa chỉ loopback, không gửi tới dịch vụ trên mây.

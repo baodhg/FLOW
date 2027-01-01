@@ -70,6 +70,8 @@ const COMMANDS: &[&str] = &[
     "read_check_log",
     "reveal_file",
     "list_mcp_servers",
+    "read_mcp_access",
+    "read_harness_status",
     "read_mcp_paste",
     "add_mcp_servers",
     "check_mcp_servers",

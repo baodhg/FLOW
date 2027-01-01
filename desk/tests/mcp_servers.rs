@@ -1145,24 +1145,28 @@ fn quyền_flow_mcp_theo_từng_repo_không_lộ_khoá_và_cập_nhật_khi_đ�
     let other = bench.repo("projects/b");
     let folder = bench.at("projects");
     let read = || serde_json::to_value(bench.list(folder.to_str()).flow_mcp).unwrap();
-    let verify = |level: &str, worktrees: &str| {
+    let verify = |level: &str, worktrees: &str, problem: Option<&str>| {
         let enabled = if worktrees == "enabled" {
             vec![&root]
         } else {
             vec![]
         };
+        let mut access = json!({"root":root,"level":level,"worktrees":worktrees});
+        if let Some(problem) = problem {
+            access["problem"] = json!(problem);
+        }
         assert_eq!(
             read(),
             json!({
                 "access": [
-                    {"root":root,"level":level,"worktrees":worktrees},
+                    access,
                     {"root":other,"level":"none","worktrees":"inactive"}
                 ],
                 "worktree_repos":enabled
             })
         );
     };
-    verify("none", "inactive");
+    verify("none", "inactive", None);
     let info = fs::metadata(&root).unwrap();
     let file = bench.write(
         &format!(".flow-local-mcp/{}-{}.json", info.dev(), info.ino()),
@@ -1170,23 +1174,27 @@ fn quyền_flow_mcp_theo_từng_repo_không_lộ_khoá_và_cập_nhật_khi_đ�
     );
     fs::set_permissions(file.parent().unwrap(), fs::Permissions::from_mode(0o700)).unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
-    verify("unreadable", "unknown");
+    verify(
+        "unreadable",
+        "unknown",
+        Some("the MCP permission file is not valid JSON"),
+    );
     let key = format!("floc_{}", "a".repeat(32));
     let local = json!({"root":root,"level":"local","local_key":key});
     fs::write(&file, local.to_string()).unwrap();
-    verify("local", "inactive");
+    verify("local", "inactive", None);
     for level in ["standard", "extended"] {
         let mut grant = json!({"root":root,"level":level});
         fs::write(&file, grant.to_string()).unwrap();
-        verify(level, "confirm");
+        verify(level, "confirm", None);
         grant["desk_worktrees"] = json!(true);
         fs::write(&file, grant.to_string()).unwrap();
-        verify(level, "enabled");
+        verify(level, "enabled", None);
     }
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
-    verify("unreadable", "unknown");
+    verify("unreadable", "unknown", Some("invalid MCP permission file"));
     fs::remove_file(&file).unwrap();
-    verify("none", "inactive");
+    verify("none", "inactive", None);
 }
 
 #[test]
@@ -1210,6 +1218,6 @@ fn chỉ_trả_đường_dẫn_harness_hợp_lệ_để_giữ_lại_khi_cấp_qu
     fs::remove_file(program).unwrap();
     assert_eq!(
         read()["access"][0],
-        json!({"root":root,"level":"unreadable","worktrees":"unknown"})
+        json!({"root":root,"level":"unreadable","worktrees":"unknown","problem":"the saved Harness program cannot be used"})
     );
 }

@@ -68,7 +68,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Bị loại | `omitted` | Một phần không vừa ngân sách, được nêu tên |
 | Gói ngữ cảnh | `ContextPack` | Văn bản đưa cho model: việc cần làm, luật, mã |
 | Tệp chỉ định | `context --path` | Đường dẫn tương đối trong tập đã quét. Sau luật bắt buộc, ưu tiên một đoạn mỗi tệp theo thứ tự yêu cầu trong giới hạn chung. Lấy đoạn khớp tốt nhất hoặc đoạn đầu có nội dung theo ADR-0023 khi không khớp. Đếm tệp không có dữ liệu và tệp quá giới hạn riêng. |
-| Ngân sách | `budget` | Mặc định 8.000 token ước lượng cho `context`. Riêng `ask` dùng tối đa 32.000 token mỗi yêu cầu theo mặc định, gồm dự phòng sinh và giới hạn bởi ngữ cảnh máy chủ. Mỗi lần tìm BM25 trong `ask` mặc định lấy tám đoạn |
+| Ngân sách | `budget` | Mặc định 8.000 token ước lượng cho `context`. Riêng `ask` dùng tối đa 32.000 token mỗi yêu cầu theo mặc định, gồm dự phòng sinh và giới hạn bởi ngữ cảnh máy chủ. Mỗi lần tìm BM25 trong `ask` mặc định lấy tám đoạn. Trong Desk, hai số này đổi được ở Cài đặt: 8.000 đến 32.000 token và 1 đến 20 đoạn |
 | Token | `token` | Đơn vị model đọc; FLOW ước lượng theo byte, trừ `bench` đếm thật |
 | Vị trí bằng chứng | `Evidence.source`, `Evidence.start_line`, `Evidence.end_line` | Nguồn đã hiển thị và khoảng dòng do model chọn, tính cả hai đầu |
 | Phạm vi hàm | `Routine` | Tệp, tên hàm, chủ sở hữu nếu biết và khoảng dòng từ khai báo đến dấu đóng |
@@ -634,6 +634,9 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `DeskAccess.level` | `none`, `local`, `standard`, `extended`, `unreadable` | Chưa cấp hoặc đã thu hồi, Local Only, Tiêu chuẩn, Mở rộng, hoặc không đọc được |
 | `DeskAccess.worktrees` | `inactive`, `confirm`, `enabled`, `unknown` | Không áp dụng, cần xác nhận lại, áp dụng, hoặc chưa xác định. Đây là phạm vi quyền của repo. Từng phiên còn phải qua kiểm tra thư mục và liên kết Git |
 | `DeskAccess.harness` | chuỗi, nếu có | Đường dẫn Harness đã kiểm để giữ cấu hình khi người dùng cấp lại qua CLI |
+| `DeskAccess.problem` | chuỗi, nếu có | Vì sao không đọc được quyền, chỉ có khi `level` là `unreadable` |
+| `McpAccess.access` | danh sách `DeskAccess` | Quyền từng repo trong thư mục đang mở, do `read_mcp_access` trả |
+| `McpAccess.unread_repos` | danh sách đường dẫn và lý do | Repo trong thư mục đang mở mà Git không đọc được |
 | `FlowMcp.worktree_repos` | danh sách chuỗi | Repo đang mở có quyền chia sẻ với worktree Desk |
 | `McpList.servers` | danh sách `McpServer` | Server dùng chung đọc được |
 | `McpList.broken` | danh sách `BrokenServer` | Mục hỏng trong tệp cài đặt, được giữ nguyên |
@@ -763,7 +766,9 @@ Kênh IPC `search_stream` nhận `request` gồm `query_id`, `query`, `limit`, `
 
 ### Kênh hỏi mã
 
-Kênh IPC `ask_stream` nhận `root` là đường dẫn thư mục đã mở lúc soạn câu hỏi, `output` là kênh sự kiện và `request` gồm `query_id`, `question`, `worktree`, `server` và `harness`. Desk đối chiếu `root` với thư mục đang mở trước khi tìm cây và từ chối nếu đã đổi thư mục. Trang không được dùng trường này để mở đường dẫn. Lịch sử và bản nháp trong bộ nhớ tách theo cặp `root` và `worktree`. `harness` là công tắc dùng luật và ghi nhớ của FLOW Harness. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport` trong `answer`, kèm `project` là số luật, kế hoạch và ghi nhớ đã đưa vào lời nhắc (`rules`, `plans`, `memory`), còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
+Lệnh `read_harness_status` trả trạng thái FLOW Harness của repo đang mở. `state` là `missing`, `not_initialised`, `unsupported`, `failed` hoặc `ready`. `version` là phiên bản chương trình báo, không có khi `missing` hoặc `failed`. `reason` là nguyên nhân khi `failed`, đã che secret. `rules` là số luật trả cho repo khi `ready`.
+
+Kênh IPC `ask_stream` nhận `root` là đường dẫn thư mục đã mở lúc soạn câu hỏi, `output` là kênh sự kiện và `request` gồm `query_id`, `question`, `worktree`, `server`, `harness`, `budget_tokens` và `excerpts`. Lõi từ chối hai số cuối khi ngoài khoảng cho phép, không tự thay bằng giá trị khác. Desk đối chiếu `root` với thư mục đang mở trước khi tìm cây và từ chối nếu đã đổi thư mục. Trang không được dùng trường này để mở đường dẫn. Lịch sử và bản nháp trong bộ nhớ tách theo cặp `root` và `worktree`. `harness` là công tắc dùng luật và ghi nhớ của FLOW Harness. `server` phải là địa chỉ loopback. Sự kiện `step` mang một `Step`, `complete` mang lớp bọc `Success` của `AskReport` trong `answer`, kèm `project` là số luật, kế hoạch và ghi nhớ đã đưa vào lời nhắc (`rules`, `plans`, `memory`), còn `cancelled` báo câu hỏi đã dừng. `cancel_ask` nhận `query_id` và ngắt kết nối đang chờ model. Mỗi lúc chỉ có một câu chạy.
 
 Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback, và trả `state` là `ready`, `loading`, `unreachable` hoặc `failed`. Hai trạng thái sau kèm `reason`.
 

@@ -287,7 +287,7 @@ M2.5 theo [ADR-0012](../decisions/ADR-0012-mcp-stdio.md). Mặc định là Loca
 
 ### Cấp và thu hồi quyền
 
-Mục FLOW MCP trong Desk chỉ đọc quyền từng repo qua `list_mcp_servers`. Lõi trả mức quyền, phạm vi worktree và đường dẫn Harness hợp lệ nếu có. Khoá Local Only không đi qua IPC. Khi tệp quyền hỏng hoặc không đọc được, Desk báo lỗi và ẩn lệnh cấp lại. Tệp đã thu hồi và tệp chưa từng được tạo đều hiện “Chưa cấp”.
+Mục FLOW MCP trong Desk và thanh trạng thái chỉ đọc quyền từng repo qua `list_mcp_servers` và `read_mcp_access`; cả hai dùng chung một cách đọc ở lõi. Lõi trả mức quyền, phạm vi worktree và đường dẫn Harness hợp lệ nếu có. Khoá Local Only không đi qua IPC. Khi tệp quyền hỏng hoặc không đọc được, Desk nêu nguyên nhân, không nói repo là chưa chia sẻ, và ẩn lệnh cấp lại. Cài đặt không có mục chọn mức quyền; muốn đổi quyền thì chạy lệnh ở terminal và xác nhận. Khi công tắc Harness bật, `read_harness_status` chạy `flow --version` và `flow brief` ở repo gốc lúc mở thư mục và mỗi năm phút khi cửa sổ đang hiện; chỉ phiên bản, số luật và lý do lỗi đã che secret đi qua IPC. Tệp đã thu hồi và tệp chưa từng được tạo đều hiện “Chưa cấp”.
 
 Nút Sao chép chỉ chép lệnh CLI. Lệnh giữ mức Mở rộng nếu đã có, dùng Tiêu chuẩn cho các trường hợp còn lại và giữ cấu hình Harness. Đường dẫn được trích dẫn cho shell. Desk ẩn lệnh nếu đường dẫn chứa ký tự điều khiển. Người dùng chạy lệnh và xác nhận trong terminal, rồi chọn Đọc lại quyền trong Desk.
 

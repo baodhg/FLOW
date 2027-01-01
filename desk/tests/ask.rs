@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use flow_desk::ask::{AskEvent, AskRequest, AskSessions, model_state};
+use flow_desk::ask::{AskEvent, AskRequest, AskSessions, HarnessStatus, model_state};
 use flow_desk::search_path::SearchPath;
 use flow_local::error::ErrorCode;
 use flow_local::output::Request;
@@ -49,6 +49,7 @@ struct Model {
     address: String,
     hung: Receiver<()>,
     closed: Receiver<()>,
+    chats: Arc<Mutex<Vec<Value>>>,
 }
 
 #[cfg(test)]
@@ -62,10 +63,17 @@ fn hang(mut stream: TcpStream, hung: &Sender<()>, closed: &Sender<()>) {
 
 #[cfg(test)]
 fn model(replies: Vec<Value>) -> Model {
+    model_counting(replies, 1)
+}
+
+#[cfg(test)]
+fn model_counting(replies: Vec<Value>, prompt_tokens: usize) -> Model {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let (hung_in, hung) = channel();
     let (closed_in, closed) = channel();
+    let chats = Arc::new(Mutex::new(Vec::new()));
+    let received = Arc::clone(&chats);
     thread::spawn(move || {
         let mut replies = replies.into_iter();
         for stream in listener.incoming() {
@@ -76,9 +84,11 @@ fn model(replies: Vec<Value>) -> Model {
             } else if first.contains("/apply-template") {
                 json!({"prompt":"template"})
             } else if first.contains("/tokenize") {
-                json!({"tokens":[1]})
+                let count = if body["content"] == "template" { prompt_tokens } else { 1 };
+                json!({"tokens":vec![1; count]})
             } else {
                 assert!(body.get("messages").is_some());
+                received.lock().unwrap().push(body);
                 let Some(message) = replies.next() else {
                     hang(stream, &hung_in, &closed_in);
                     continue;
@@ -97,6 +107,7 @@ fn model(replies: Vec<Value>) -> Model {
         address,
         hung,
         closed,
+        chats,
     }
 }
 
@@ -121,6 +132,8 @@ fn asked(id: &str, server: &str) -> AskRequest {
         worktree: ".".to_owned(),
         server: server.to_owned(),
         harness: false,
+        budget_tokens: 32_000,
+        excerpts: 8,
     }
 }
 
@@ -460,4 +473,91 @@ fn repo_không_có_luật_thì_không_báo_thiếu() {
     let path = search_path(tools.path());
     let repo = repository();
     assert!(!warned(&answered_with(&path, repo.path(), true)));
+}
+
+#[test]
+fn ngân_sách_và_số_đoạn_trong_cài_đặt_tới_được_lõi() {
+    let repo = TempDir::new().unwrap();
+    for index in 0..6 {
+        fs::write(
+            repo.path().join(format!("loan{index}.rs")),
+            "fn renew_loan() {}\n",
+        )
+        .unwrap();
+    }
+    let run = |budget_tokens, excerpts| {
+        let replies = vec![
+            call("search", json!({"query":"renew loan"})),
+            call("answer", json!({"answered":false,"statements":[]})),
+        ];
+        let model = model_counting(replies, 9_000);
+        let (output, _) = listener();
+        let asked = AskRequest {
+            budget_tokens,
+            excerpts,
+            ..asked("one", &model.address)
+        };
+        AskSessions::default().run(
+            &asked,
+            repo.path(),
+            &SearchPath::inherited(),
+            &Request::start("ask"),
+            &output,
+        )?;
+        let chats = model.chats.lock().unwrap();
+        let found = chats[1]["messages"].as_array().unwrap().last().unwrap()["content"].to_string();
+        let files = (0..6).filter(|index| found.contains(&format!("loan{index}.rs")));
+        Ok::<_, flow_local::error::Error>(files.count())
+    };
+    assert_eq!(run(32_000, 2).unwrap(), 2);
+    assert_eq!(run(32_000, 5).unwrap(), 5);
+    assert_eq!(run(8_000, 5).unwrap_err().code, ErrorCode::BudgetTooSmall);
+}
+
+#[test]
+fn trạng_thái_harness_phân_biệt_chưa_cài_chưa_khởi_tạo_sai_bản_lỗi_và_sẵn_sàng() {
+    let tools = TempDir::new().unwrap();
+    let path = search_path(tools.path());
+    let repo = repository();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    let status = || serde_json::to_value(HarnessStatus::read(repo.path(), &path)).unwrap();
+    assert_eq!(status(), json!({"state":"missing"}));
+
+    let program = tools.path().join("bin/flow");
+    let install = |version: &str, brief: &str| {
+        executable(
+            &program,
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = --version ]; then echo {version}; else {brief}; fi\n"
+            ),
+        );
+    };
+    install("9.0.0", "exit 1");
+    assert_eq!(status(), json!({"state":"unsupported","version":"9.0.0"}));
+    install("1.7.1", "exit 1");
+    assert_eq!(
+        status(),
+        json!({"state":"not_initialised","version":"1.7.1"})
+    );
+    fs::create_dir(repo.path().join(".flow")).unwrap();
+    fs::write(repo.path().join(".flow/profile.json"), "{}").unwrap();
+    install(
+        "1.7.1",
+        "printf 'rules are broken\\npassword=hunter2secret\\n' >&2; exit 1",
+    );
+    let failed = status();
+    assert_eq!(failed["state"], "failed");
+    let reason = failed["reason"].as_str().unwrap();
+    assert!(reason.contains("rules are broken"), "{reason}");
+    assert!(!reason.contains("hunter2secret"), "{reason}");
+    let brief = json!({
+        "rules":[{"id":"a","severity":"critical","title":"t","gist":"g","file":"a.md"}],
+        "memory":[],
+        "plans":[]
+    });
+    install("1.7.1", &format!("echo '{brief}'"));
+    assert_eq!(
+        status(),
+        json!({"state":"ready","version":"1.7.1","rules":1})
+    );
 }

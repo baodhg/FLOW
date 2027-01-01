@@ -103,6 +103,8 @@ const changed = (item: McpServer, change: McpChange): McpServer => {
 };
 
 export const handlers: Record<string, Handler> = {
+  read_mcp_access: () => ({ access: list().flow_mcp.access, unread_repos: [] }),
+  read_harness_status: () => ({ state: "ready", version: "1.7.1", rules: 12 }),
   list_mcp_servers: () => list(),
   read_mcp_paste: ({ text }) => paste(String(text)),
   add_mcp_servers: ({ text, names }) => {
