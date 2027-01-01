@@ -10,7 +10,7 @@ FLOW is maintained by one person in their own time, so there is no guaranteed re
 
 ## Supported versions
 
-FLOW is before its first release. Only the latest commit on `main` receives fixes.
+FLOW is at an early stage and releases are source only. Only the latest commit on `main` receives fixes; `v0.2.0` does not.
 
 ## What counts
 
