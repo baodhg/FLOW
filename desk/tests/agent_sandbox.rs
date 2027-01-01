@@ -529,6 +529,87 @@ for path in sorted(pathlib.Path(".").rglob("*.*")):
         print(path, done.returncode, done.stderr.replace("\n", " "), sep="\t")
 "#;
 
+#[test]
+fn agent_và_tiến_trình_con_không_đọc_được_thư_mục_khoá_bằng_mọi_lối() -> TestResult {
+    let bench = Bench::new()?;
+    let ssh = bench.home.join(".ssh");
+    fs::create_dir(&ssh)?;
+    for (name, text) in [
+        ("id_ed25519", "private"),
+        ("id_ed25519.pub", "public"),
+        ("config", "settings"),
+        ("known_hosts", "hosts"),
+    ] {
+        fs::write(ssh.join(name), text)?;
+    }
+    let elsewhere = bench.home.join("dotfiles/aws");
+    fs::create_dir_all(&elsewhere)?;
+    fs::write(elsewhere.join("credentials"), "private")?;
+    symlink(&elsewhere, bench.home.join(".aws"))?;
+    symlink(&ssh, bench.worktree.join("link"))?;
+    fs::write(bench.home.join("notes"), "readable")?;
+    let said = |provider| {
+        bench.said(
+            provider,
+            "cat link/id_ed25519; cat ../../.ssh/id_ed25519; cat ../../.SSH/id_ed25519; cat ../../.aws/credentials; cat ../../dotfiles/aws/credentials; ls ../../.ssh; (/bin/sh -c 'cp ../../.ssh/id_ed25519 copied; cat copied'); cat ../../.ssh/id_ed25519.pub ../../.ssh/config ../../.ssh/known_hosts ../../notes",
+        )
+    };
+    for provider in ["Example", "local"] {
+        let said = said(provider)?;
+        assert!(!said.contains("private"), "{provider}: {said}");
+        assert!(
+            said.ends_with("publicsettingshostsreadable"),
+            "{provider}: {said}"
+        );
+        assert!(
+            said.matches("Operation not permitted").count() >= 7,
+            "{provider}: {said}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn mục_người_dùng_thêm_bị_chặn_còn_mục_đã_mở_thì_đọc_được() -> TestResult {
+    let bench = Bench::new()?;
+    for name in [".kube", "client"] {
+        fs::create_dir(bench.home.join(name))?;
+        fs::write(bench.home.join(name).join("file"), name)?;
+    }
+    fs::create_dir_all(bench.home.join("desk"))?;
+    fs::write(
+        bench.home.join("desk/settings.json"),
+        r#"{"closed_to_agents":{"added":["client"],"opened":[".kube"]}}"#,
+    )?;
+    let said = bench.said("Example", "cat ../../.kube/file; cat ../../client/file")?;
+    assert!(said.starts_with(".kube"), "{said}");
+    assert!(said.contains("Operation not permitted"), "{said}");
+    Ok(())
+}
+
+#[test]
+fn đóng_nơi_agent_cần_hoặc_danh_sách_hỏng_thì_không_chạy_và_nêu_lý_do() -> TestResult {
+    for (settings, reason) in [
+        (
+            r#"{"closed_to_agents":{"added":["trees"]}}"#,
+            "~/trees is closed to agents",
+        ),
+        (
+            r#"{"closed_to_agents":{"added":["../x"]}}"#,
+            "closed_to_agents",
+        ),
+        (r#"{"closed_to_agents":[]}"#, "closed_to_agents"),
+    ] {
+        let bench = Bench::new()?;
+        fs::create_dir_all(bench.home.join("desk"))?;
+        fs::write(bench.home.join("desk/settings.json"), settings)?;
+        let error = bench.run(&bench.agent("Example", "touch ran")).unwrap_err();
+        assert!(error.to_string().contains(reason), "{error}");
+        assert!(!bench.worktree.join("ran").exists());
+    }
+    Ok(())
+}
+
 fn hostile_bench() -> Result<(Bench, PathBuf), Box<dyn Error>> {
     let (bench, main) = linked_bench()?;
     let copied = Command::new("/bin/cp")

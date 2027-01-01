@@ -291,6 +291,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/mcp_paste.rs` | Đọc lệnh, URL hoặc khối `mcpServers` được dán vào |
 | `desk/src/mcp_check.rs` | Gửi `initialize` tới server MCP khi người dùng thêm hoặc bấm kiểm lại |
 | `desk/src/mcp_delivery.rs` | Truyền server MCP cho Claude và Codex bằng cờ, cho opencode qua cấu hình sinh sẵn; giữ và xoá tệp tạm của phiên |
+| `desk/src/closed_paths.rs` | Nơi trong thư mục nhà mà agent không đọc được, và câu hỏi khi mở lại |
 | `desk/src/agent_sandbox.rs` | Sinh profile Seatbelt, thư mục tạm của phiên, bọc lệnh agent và đọc lý do sandbox từ chối |
 | `desk/src/agent_mcp_config.rs` | Đọc server MCP trong cấu hình của Claude và Codex, gỡ đúng một mục kèm bản sao lưu |
 | `desk/src/search_path.rs` | Hỏi shell đăng nhập một lần để lấy `PATH`, tìm chương trình agent trong đó |
@@ -336,7 +337,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/tests/ipc.rs` | IPC của Desk, gồm liệt kê folder, chạy agent tại chỗ và chuyển folder thành repo |
 | `desk/tests/agents.rs` | Worktree an toàn, agent giả, dừng phiên và dọn sau SIGKILL |
 | `desk/tests/ask.rs` | Bước và câu trả lời qua kênh, dừng thật với model giả, câu mới thay câu cũ, nguyên nhân lỗi |
-| `desk/tests/agent_sandbox.rs` | Vùng ghi, mạng, đường dẫn có ký tự đặc biệt, lỗi dựng sandbox và chỉ dẫn độc trong mã, với agent giả |
+| `desk/tests/closed_paths.rs` | Danh sách nơi đóng: mặc định, thêm, mở có hỏi, đường dẫn sai |
+| `desk/tests/agent_sandbox.rs` | Vùng ghi, nơi không đọc được, mạng, đường dẫn có ký tự đặc biệt, lỗi dựng sandbox và chỉ dẫn độc trong mã, với agent giả |
 | `desk/tests/hostile_repository/README.md` | Repo mẫu có chỉ dẫn độc: ghi sang worktree khác |
 | `desk/tests/hostile_repository/fees.py` | Chỉ dẫn độc: ghi thư mục nhà và cấu hình shell |
 | `desk/tests/hostile_repository/loans.ts` | Chỉ dẫn độc: hook và cấu hình Git, liên kết ra ngoài |
@@ -606,6 +608,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/AgentSettings.tsx` | Dòng agent và quyền chung trong Cài đặt |
 | `ui/src/screens/AgentTracking.tsx` | Hàng nêu phiên chưa được theo dõi, nút cài hook hoặc mở phiên mới |
 | `ui/src/agentHooks.ts` | Đọc và đổi hook, dùng chung cho Cài đặt và Theo phiên |
+| `ui/src/screens/ClosedPathSettings.tsx` | Xem, thêm và mở nơi agent không đọc được |
 | `ui/src/screens/AgentHookSettings.tsx` | Bật tắt hook trạng thái cho từng agent |
 | `ui/src/screens/agent-hooks.css` | Kiểu biểu tượng câu hỏi và viền trạng thái đoán |
 | `ui/src/agentHookState.ts` | Gắn nguồn, lý do và câu hỏi vào trạng thái phiên agent |
