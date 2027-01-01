@@ -920,6 +920,7 @@ export const en = {
   linkUp: "Connected",
   linkDown: "Disconnected",
   hardwareAddress: "MAC address",
+  hardwareAddressHidden: "macOS does not let FLOW read this address",
   localAddress: "Local IP",
   noActiveConnection: "This Mac has no network connection.",
   cannotReadTheDevice: "Cannot read the device",

@@ -297,7 +297,7 @@ function NetworkDetails({ data, sample, chart }: DetailsProps) {
       ) : device.data && !device.data.link ? (
         <p className="fl-note">{t("noActiveConnection")}</p>
       ) : (
-        <Facts isList rows={linkRows(device.data?.link)} />
+        <LinkDetails link={device.data?.link} />
       )}
       {connection.failure ? <FailureNotice title={t("cannotReadTheConnection")} failure={connection.failure} /> : <ConnectionDetails connection={connection.data} />}
       <Apps metric="network" unit="" format={(value) => joined(transferRate(value))} />
@@ -362,9 +362,13 @@ function linkRows(link: ResourceDevice["link"] | undefined): Row[] {
     [t("totalReceived"), size(link?.received), t("sinceStartup")],
     [t("networkInterface"), link ? (link.port ? `${link.port} (${link.interface})` : link.interface) : undefined],
     [t("linkState"), state],
-    [t("hardwareAddress"), link?.hardware_address ?? undefined],
+    [t("hardwareAddress"), link?.hardware_address ?? undefined, link && !link.hardware_address ? t("hardwareAddressHidden") : undefined],
     ...addresses.map((address): Row => [t("localAddress"), address]),
   ];
+}
+
+export function LinkDetails({ link }: { link?: ResourceDevice["link"] }) {
+  return <Facts isList rows={linkRows(link)} />;
 }
 
 const milliseconds = (value: number | null) => (value === null ? undefined : `${decimalText(value)} ms`);

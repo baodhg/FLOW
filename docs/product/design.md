@@ -339,7 +339,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Bảng ở th
 - Khi bảng mở, số lớn đổi mỗi giây; biểu đồ vẫn hai giây một điểm. Số nào không đọc được thì hiện dấu gạch.
 - Đầu bảng RAM chỉ có số đang dùng trên tổng và phần trăm; áp lực và Swap mỗi thứ một hàng dưới phần cấu tạo để không bị cắt ở mép bảng.
 - Khi thanh menu hết chỗ, macOS không xếp thêm mục mới, kể cả trong phần "»"; mục của FLOW có thể không hiện cho tới khi bớt mục khác.
-- SSD ghi phần trăm đã dùng. Bảng SSD có tổng đã đọc và ghi từ lúc bật máy, nhiệt độ và tình trạng. Bảng Mạng ghi mỗi thông tin kết nối một hàng, chữ chọn được để chép. Internet, độ trễ, độ biến thiên và 90 ô lịch sử chỉ có khi bật đo kết nối; chưa bật thì ghi "Chưa đo".
+- SSD ghi phần trăm đã dùng. Bảng SSD có tổng đã đọc và ghi từ lúc bật máy, nhiệt độ và tình trạng. Bảng Mạng ghi mỗi thông tin kết nối một hàng, chữ chọn được để chép. macOS che địa chỉ MAC với ứng dụng thì hiện dấu gạch kèm lý do khi rê chuột, không hiện địa chỉ giả. Internet, độ trễ, độ biến thiên và 90 ô lịch sử chỉ có khi bật đo kết nối; chưa bật thì ghi "Chưa đo".
 - Tiến trình gộp theo ứng dụng, dải nền sau tên cho biết tỉ lệ so với ứng dụng đứng đầu. Bấm để xem tiến trình con. Danh sách bị cắt thì ghi số đang hiện trên tổng số.
 
 ### Cài đặt

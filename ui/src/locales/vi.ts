@@ -922,6 +922,7 @@ export const vi: Record<keyof typeof en, string> = {
   linkUp: "Đã kết nối",
   linkDown: "Mất kết nối",
   hardwareAddress: "Địa chỉ MAC",
+  hardwareAddressHidden: "macOS không cho FLOW đọc địa chỉ này",
   localAddress: "IP nội bộ",
   noActiveConnection: "Máy chưa có kết nối mạng.",
   cannotReadTheDevice: "Chưa đọc được thông tin thiết bị",

@@ -12,6 +12,7 @@ const TIME_LIMIT: Duration = Duration::from_secs(5);
 const KELVIN: i64 = 273;
 const PROCESSOR_SENSORS: [&str; 4] = ["PMU tdie", "PMU2 tdie", "pACC", "eACC"];
 const SANE_TEMPERATURES: std::ops::Range<f32> = 1.0..130.0;
+const HIDDEN_HARDWARE_ADDRESS: &str = "02:00:00:00:00:00";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Device {
@@ -186,7 +187,9 @@ fn parse_link(interface: &str, state: &str, ports: &str) -> Link {
             .and_then(|port| field(port, "Hardware Port:"))
             .map(str::to_owned),
         is_active: field(state, "status:").map(|status| status == "active"),
-        hardware_address: field(state, "ether ").map(str::to_owned),
+        hardware_address: field(state, "ether ")
+            .filter(|address| *address != HIDDEN_HARDWARE_ADDRESS)
+            .map(str::to_owned),
         addresses: [addresses("inet "), addresses("inet6 ")].concat(),
         received: None,
         sent: None,
@@ -254,6 +257,12 @@ mod tests {
         assert_eq!(link.hardware_address.as_deref(), Some("02:00:00:00:00:01"));
         assert_eq!(link.addresses, ["192.0.2.7", "2001:db8::1"]);
         assert_eq!(parse_link("utun4", "", ports).port, None);
+    }
+
+    #[test]
+    fn địa_chỉ_mac_bị_macos_che_thì_không_trả_số_giả() {
+        let state = "en0: flags=8863<UP> mtu 1500\n\tether 02:00:00:00:00:00\n\tstatus: active\n";
+        assert_eq!(parse_link("en0", state, "").hardware_address, None);
     }
 
     fn has_internal_drive() -> bool {
