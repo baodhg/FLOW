@@ -15,6 +15,7 @@
 | Các tầng, module nào được dùng module nào | [Kiến trúc](architecture/overview.md) |
 | Trạng thái nào do module nào giữ, khi nào mất | [Trạng thái](architecture/state.md) |
 | Đã đo gì, ngày nào, trong điều kiện nào | [Số đo](architecture/measurements.md) |
+| Cần bằng chứng gì để nghiệm thu kiến trúc | [Nghiệm thu kiến trúc](architecture/acceptance.md) |
 | Dữ liệu và quyền được bảo vệ ra sao | [An toàn](architecture/security.md) |
 | Vì sao chọn như vậy | [Sổ quyết định](decisions/README.md) |
 | Ý tưởng ban đầu từ đâu ra | [Tóm tắt trao đổi gốc](sources/2026-12-23-chatgpt.md) |
