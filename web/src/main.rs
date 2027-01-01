@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use flow_desk::MenuBarItems;
 use flow_desk::companion;
 use flow_desk::window::{Confirmation, MAIN, ask_to_save};
 use flow_web::door::Door;
@@ -97,7 +98,7 @@ fn run(ui: PathBuf, port: u16, folder: Option<PathBuf>) -> Result<(), Box<dyn Er
     let handle = app.handle().clone();
     thread::spawn(move || follow_orders(&handle, &door, &outbox));
     writeln!(stdout(), "ready")?;
-    flow_desk::start(app);
+    flow_desk::start(app, MenuBarItems::Hidden);
     Ok(())
 }
 

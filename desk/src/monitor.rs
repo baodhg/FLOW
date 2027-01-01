@@ -151,10 +151,12 @@ pub fn resource_device(metric: Metric) -> Answer<Device> {
 pub fn start<R: Runtime>(
     app: &AppHandle<R>,
     is_panel_open: fn(&AppHandle<R>) -> bool,
-    on_click: OnClick<R>,
+    on_click: Option<OnClick<R>>,
 ) -> Result<mpsc::Sender<()>, Box<dyn StdError>> {
     let mut sampler = Sampler::new()?;
-    let mut bar = MenuBar::build(app, on_click)?;
+    let mut bar = on_click
+        .map(|on_click| MenuBar::build(app, on_click))
+        .transpose()?;
     let (stop, waits) = mpsc::channel();
     let app = app.clone();
     std::thread::Builder::new()
@@ -205,7 +207,9 @@ pub fn start<R: Runtime>(
                     resources.update(&agents.supervisor);
                     models.update(&agents.supervisor, &resources);
                 }
-                if let Err(error) = bar.show(faces) {
+                if let Some(bar) = &mut bar
+                    && let Err(error) = bar.show(faces)
+                {
                     eprintln!("Resource menu update failed: {error}");
                     break;
                 }
