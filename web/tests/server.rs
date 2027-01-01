@@ -252,6 +252,69 @@ fn trang_của_mình_gọi_được_lệnh_và_phần_trả_lời_đi_qua_luồn
 }
 
 #[test]
+fn lệnh_đã_nhận_mất_phản_hồi_và_trả_muộn_không_sang_trang_thay_thế() {
+    let web = Web::open(LIMIT);
+    let mut old = web.page();
+    assert_eq!(web.next(), "opened");
+    let old_owner = web.outbox.holder().unwrap();
+
+    let origin = web.origin();
+    let mut headers = web.headers(&origin);
+    headers.retain(|(name, _)| *name != "X-Flow-Command");
+    headers.extend([
+        ("X-Flow-Page", old.name.as_str()),
+        ("X-Flow-Command", "defer"),
+    ]);
+    let mut request = web.connect();
+    send(
+        &mut request,
+        "POST /api/invoke",
+        &headers,
+        r#"{"side":"old"}"#,
+    );
+    drop(request);
+    assert_eq!(web.next(), r#"7 defer {"side":"old"}"#);
+
+    let mut next = web.page();
+    assert_eq!(web.next(), "opened");
+    assert_ne!(web.outbox.holder(), Some(old_owner));
+    let next_frame = |stream: &mut TcpStream| {
+        let until = Instant::now() + LIMIT;
+        loop {
+            assert!(
+                Instant::now() < until,
+                "timed out waiting for a command or page frame"
+            );
+            let received = frame(stream);
+            if received.3 != br#"{"type":"alive"}"# {
+                return received;
+            }
+        }
+    };
+    assert_eq!(
+        next_frame(&mut old.stream),
+        (5, 0, 0, br#"{"type":"replaced"}"#.to_vec())
+    );
+
+    web.outbox.answer(
+        old_owner,
+        7,
+        InvokeResponse::Ok(InvokeResponseBody::Json(r#""old result""#.into())),
+    );
+    let refused = web.ask_as(&old.name, "POST /api/invoke", "defer", "{}");
+    assert!(refused.starts_with("HTTP/1.1 409"), "{refused}");
+
+    let answer = web.ask_as(&next.name, "POST /api/invoke", "echo", r#"{"side":"new"}"#);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert_eq!(web.next(), r#"7 echo {"side":"new"}"#);
+    assert_eq!(
+        next_frame(&mut next.stream),
+        (2, 7, 0, br#"{"side":"new"}"#.to_vec())
+    );
+    assert!(web.seen.try_recv().is_err());
+}
+
+#[test]
 fn trang_đã_bị_thay_không_chạy_được_lệnh_dù_còn_mã_phiên() {
     let web = Web::open(LIMIT);
     let old = web.page();
