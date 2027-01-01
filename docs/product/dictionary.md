@@ -985,7 +985,7 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `Rates.sent` | số thực | Byte gửi mỗi giây |
 | `AppList.apps` | danh sách `AppUsage` | Tối đa 20 ứng dụng dùng nhiều nhất |
 | `AppList.total` | số nguyên | Số ứng dụng trước khi cắt danh sách |
-| `AppList.unreadable` | số nguyên | Số tiến trình macOS không cho đọc số byte ổ đĩa; 0 ở các mục khác |
+| `AppList.unreadable` | số nguyên | Số tiến trình đang chạy mà macOS không cho đọc số byte ổ đĩa; 0 ở các mục khác |
 | `AppList.measuring` | đúng hoặc sai | Đúng khi mới có một lần đọc nên chưa tính được tốc độ |
 | `AppUsage.name` | chuỗi | Tên ứng dụng |
 | `AppUsage.processes` | số nguyên | Số tiến trình được gộp |
@@ -998,7 +998,7 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `Connection.enabled` | đúng hoặc sai | Người dùng đã bật đo kết nối; sai thì các trường đo để trống |
 | `Connection.target` | chuỗi | Địa chỉ nhận ping |
 | `Connection.checks` | danh sách `Check` | Tối đa 90 lần đo gần nhất, cũ trước mới sau |
-| `Connection.latency_ms` | số thực hoặc null | Độ trễ lần đo cuối, mili giây; null khi không có phản hồi |
+| `Connection.latency_ms` | số thực hoặc null | Độ trễ lần đo cuối, mili giây; null khi không có phản hồi hoặc khi `problem` có giá trị |
 | `Connection.jitter_ms` | số thực hoặc null | Chênh lệch trung bình giữa hai lần có phản hồi liền nhau |
 | `Connection.problem` | chuỗi hoặc null | Nguyên nhân khi không chạy được lệnh đo |
 | `Check.age_seconds` | số thực | Tuổi của lần đo, giây |
@@ -1015,7 +1015,8 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `Link.interface` | chuỗi | Tên giao diện, ví dụ `en0` |
 | `Link.port` | chuỗi hoặc null | Tên cổng, ví dụ Wi-Fi |
 | `Link.is_active` | đúng, sai hoặc null | Giao diện đang nối; null khi macOS không báo |
-| `Link.hardware_address` | chuỗi hoặc null | Địa chỉ MAC |
+| `Link.hardware_address` | chuỗi hoặc null | Địa chỉ MAC; null khi macOS che hoặc giao diện không có |
+| `Link.is_hardware_address_hidden` | đúng hoặc sai | Đúng khi macOS che địa chỉ MAC với FLOW |
 | `Link.addresses` | danh sách chuỗi | IP nội bộ, bỏ địa chỉ tạm và địa chỉ liên kết |
 | `Link.received` | số nguyên hoặc null | Byte nhận từ lúc bật máy |
 | `Link.sent` | số nguyên hoặc null | Byte gửi từ lúc bật máy |

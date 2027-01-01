@@ -6,12 +6,13 @@ use serde::Serialize;
 use sysinfo::{Components, Networks};
 
 use crate::app_usage::Metric;
-use crate::process;
+use crate::process::{self, Finished};
 
 const TIME_LIMIT: Duration = Duration::from_secs(5);
 const KELVIN: i64 = 273;
 const PROCESSOR_SENSORS: [&str; 4] = ["PMU tdie", "PMU2 tdie", "pACC", "eACC"];
 const SANE_TEMPERATURES: std::ops::Range<f32> = 1.0..130.0;
+const NO_ROUTE: &str = "not in table";
 const HIDDEN_HARDWARE_ADDRESS: &str = "02:00:00:00:00:00";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -37,6 +38,7 @@ pub struct Link {
     pub port: Option<String>,
     pub is_active: Option<bool>,
     pub hardware_address: Option<String>,
+    pub is_hardware_address_hidden: bool,
     pub addresses: Vec<String>,
     pub received: Option<u64>,
     pub sent: Option<u64>,
@@ -137,15 +139,39 @@ fn value<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
 }
 
 fn link() -> Result<Option<Link>> {
-    let route = process::run(
-        Path::new("/sbin/route"),
-        &["-n", "get", "default"],
-        Path::new("/"),
-        TIME_LIMIT,
-    )?;
-    let Some(interface) = field(&route.stdout, "interface:") else {
+    if let Some(interface) = default_interface("-inet")? {
+        return link_of(&interface).map(Some);
+    }
+    let Some(interface) = default_interface("-inet6")? else {
         return Ok(None);
     };
+    Ok(Some(link_of(&interface)?).filter(has_address))
+}
+
+fn default_interface(family: &str) -> Result<Option<String>> {
+    interface_of(&process::run(
+        Path::new("/sbin/route"),
+        &["-n", "get", family, "default"],
+        Path::new("/"),
+        TIME_LIMIT,
+    )?)
+}
+
+fn interface_of(route: &Finished) -> Result<Option<String>> {
+    if let Some(interface) = field(&route.stdout, "interface:") {
+        return Ok(Some(interface.to_owned()));
+    }
+    if route.stderr.contains(NO_ROUTE) {
+        return Ok(None);
+    }
+    bail!("/sbin/route failed: {}", route.stderr.trim())
+}
+
+fn has_address(link: &Link) -> bool {
+    !link.addresses.is_empty()
+}
+
+fn link_of(interface: &str) -> Result<Link> {
     let state = output("/sbin/ifconfig", &[interface])?;
     let ports = output("/usr/sbin/networksetup", &["-listallhardwareports"])?;
     let networks = Networks::new_with_refreshed_list().ok();
@@ -155,11 +181,11 @@ fn link() -> Result<Option<Link>> {
             .find(|(name, _)| name.to_str() == Some(interface))
             .map(|(_, data)| (data.total_received(), data.total_transmitted()))
     });
-    Ok(Some(Link {
+    Ok(Link {
         received: traffic.map(|(received, _)| received),
         sent: traffic.map(|(_, sent)| sent),
         ..parse_link(interface, &state, &ports)
-    }))
+    })
 }
 
 fn field<'a>(text: &'a str, name: &str) -> Option<&'a str> {
@@ -179,6 +205,9 @@ fn parse_link(interface: &str, state: &str, ports: &str) -> Link {
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
+    let (hidden, known): (Vec<_>, Vec<_>) = field(state, "ether ")
+        .into_iter()
+        .partition(|address| *address == HIDDEN_HARDWARE_ADDRESS);
     Link {
         interface: interface.to_owned(),
         port: ports
@@ -187,9 +216,8 @@ fn parse_link(interface: &str, state: &str, ports: &str) -> Link {
             .and_then(|port| field(port, "Hardware Port:"))
             .map(str::to_owned),
         is_active: field(state, "status:").map(|status| status == "active"),
-        hardware_address: field(state, "ether ")
-            .filter(|address| *address != HIDDEN_HARDWARE_ADDRESS)
-            .map(str::to_owned),
+        hardware_address: known.first().map(|address| (*address).to_owned()),
+        is_hardware_address_hidden: !hidden.is_empty(),
         addresses: [addresses("inet "), addresses("inet6 ")].concat(),
         received: None,
         sent: None,
@@ -262,7 +290,45 @@ mod tests {
     #[test]
     fn địa_chỉ_mac_bị_macos_che_thì_không_trả_số_giả() {
         let state = "en0: flags=8863<UP> mtu 1500\n\tether 02:00:00:00:00:00\n\tstatus: active\n";
-        assert_eq!(parse_link("en0", state, "").hardware_address, None);
+        let hidden = parse_link("en0", state, "");
+        assert_eq!(
+            (hidden.hardware_address, hidden.is_hardware_address_hidden),
+            (None, true)
+        );
+        let tunnel = parse_link("utun4", "utun4: flags=8051<UP> mtu 1380\n", "");
+        assert_eq!(
+            (tunnel.hardware_address, tunnel.is_hardware_address_hidden),
+            (None, false)
+        );
+    }
+
+    fn routed(success: bool, stdout: &str, stderr: &str) -> Result<Option<String>> {
+        interface_of(&Finished {
+            success,
+            stdout: stdout.into(),
+            stderr: stderr.into(),
+            stdout_truncated: false,
+        })
+    }
+
+    #[test]
+    fn không_có_tuyến_mặc_định_khác_với_lệnh_route_bị_lỗi() {
+        let found = routed(true, "destination: default\n  interface: en0\n", "").unwrap();
+        assert_eq!(found.as_deref(), Some("en0"));
+        let none = "route: writing to routing socket: not in table\n";
+        assert_eq!(routed(true, "", none).unwrap(), None);
+        for success in [true, false] {
+            let error = routed(success, "", "route: socket: denied\n").unwrap_err();
+            assert!(error.to_string().contains("socket: denied"), "{error}");
+        }
+    }
+
+    #[test]
+    fn tuyến_ipv6_chỉ_tính_là_có_mạng_khi_giao_diện_có_địa_chỉ_dùng_được() {
+        let idle = "utun0: flags=8051<UP>\n\tinet6 fe80::1%utun0 prefixlen 64\n";
+        let online = "en0: flags=8863<UP>\n\tinet6 2001:db8::1 prefixlen 64 autoconf secured\n";
+        assert!(!has_address(&parse_link("utun0", idle, "")));
+        assert!(has_address(&parse_link("en0", online, "")));
     }
 
     fn has_internal_drive() -> bool {

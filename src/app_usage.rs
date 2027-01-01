@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 use libproc::pid_rusage::{RUsageInfoV2, pidrusage};
+use rustix::io::Errno;
+use rustix::process::{Pid, test_kill_process};
 use serde::{Deserialize, Serialize};
 
 use crate::monitor::Rates;
@@ -92,7 +94,10 @@ impl AppReader {
                         ))
                     })
                     .collect();
-                let unreadable = processes.len() - transfers.len();
+                let unreadable = processes
+                    .keys()
+                    .filter(|pid| !transfers.contains_key(pid) && is_running(**pid))
+                    .count();
                 Ok(AppList {
                     unreadable,
                     ..rates(&mut self.disk, &processes, Instant::now(), transfers)
@@ -122,6 +127,11 @@ impl AppReader {
             }
         }
     }
+}
+
+fn is_running(pid: u32) -> bool {
+    let pid = i32::try_from(pid).ok().and_then(Pid::from_raw);
+    pid.is_some_and(|pid| test_kill_process(pid) != Err(Errno::SRCH))
 }
 
 fn rates(
@@ -406,5 +416,15 @@ mod tests {
             assert!(reader.read(metric).unwrap().measuring);
         }
         assert!(!reader.read(Metric::Disk).unwrap().measuring);
+    }
+
+    #[test]
+    fn tiến_trình_đã_thoát_không_bị_tính_là_macos_không_cho_đọc() {
+        let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+        let ended = child.id();
+        child.wait().unwrap();
+        assert!(!is_running(ended));
+        assert!(is_running(std::process::id()));
+        assert!(is_running(1));
     }
 }
