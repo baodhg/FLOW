@@ -66,6 +66,16 @@ test("mở worktree bằng phím, đóng bảng thì con trỏ về chỗ cũ", 
   assert.equal(await focused(desk), before);
 }));
 
+test("mở lại bảng khi bảng cũ đang thu lại thì ô tìm trống", () => onDesk(async (desk) => {
+  await pick(desk, "Meta+p", "second");
+  await desk.chrome.press("Meta+p");
+  assert.equal(await desk.chrome.evaluate(`document.querySelector(".fl-palette input").value`), "");
+  await desk.chrome.type("first");
+  await desk.chrome.until("first", `document.querySelector(${JSON.stringify(PALETTE)})?.innerText.includes("first")`);
+  await desk.chrome.press("Enter");
+  await currentTab(desk, "first");
+}));
+
 test("mở agent xong gõ được ngay, chuyển qua lại giữa hai phiên bằng phím", () => onDesk(async (desk) => {
   await pick(desk, "Meta+p", "first");
   await currentTab(desk, "first");
@@ -142,6 +152,7 @@ test("mở hộp từ bảng lệnh rồi đóng thì con trỏ về tab đang x
   await currentTab(desk, "first");
   for (const [command, dialog] of [["Assign task", REQUEST], ["Worktree Git", GIT]] as const) {
     await pick(desk, "Meta+k", command);
+    await closed(desk, ".fl-palette");
     await opened(desk, dialog);
     await desk.chrome.press("Escape");
     await closed(desk, dialog);

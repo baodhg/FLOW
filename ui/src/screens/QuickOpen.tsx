@@ -218,12 +218,12 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
   const hide = () => close(focusBack);
   const run = (item: Item | undefined) => {
     if (!item || item.reason !== undefined || closing.current) return;
+    if (isCommands && !item.isMore) focusBack();
     item.run();
     if (item.isMore) return;
     close(() => {
       if (document.activeElement && document.activeElement !== document.body) return;
-      if (isCommands) focusBack();
-      else focusTab(trigger.current?.closest(".fl-root"), trigger.current);
+      focusTab(trigger.current?.closest(".fl-root"), trigger.current);
     });
   };
 
@@ -236,8 +236,8 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
       const wantsCommands = key === "k" || event.shiftKey;
       const start = wantsCommands ? ">" : "";
       if (!open) return show(start);
-      if (wantsCommands !== isCommands) search(start);
-      else if (!closing.current) return hide();
+      if (wantsCommands === isCommands && !closing.current) return hide();
+      search(start);
       if (closing.current) reopen();
     };
     window.addEventListener("keydown", onShortcut);
