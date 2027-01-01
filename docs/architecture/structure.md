@@ -369,6 +369,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/web/notice.ts` | Dòng báo lỗi dựng, lõi đang chạy lại hoặc trang đã bị thay |
 | `ui/interaction/chrome.ts` | Mở Chrome không cửa sổ, gửi phím và ghi lỗi trang, lỗi console |
 | `ui/interaction/desk.ts` | Repo, thư mục nhà và agent giả tạm; chạy lõi bản web rồi dọn sạch |
+| `ui/interaction/flows.ts` | Thao tác dùng chung: chọn trong bảng, mở agent, đi tới nút bằng phím |
+| `ui/interaction/renders.ts` | Đếm component chạy lại qua hook có sẵn của React, không sửa mã |
+| `ui/interaction/panels.test.ts` | Tìm mã, hỏi mã, phím tắt bố cục, menu chuột phải và số lần Workspace chạy lại khi gõ |
 | `ui/interaction/workspace.test.ts` | Mở worktree, đổi phiên, stage và commit, giao việc, lõi chạy lại, chỉ bằng phím |
 | `ui/setiIcons.mjs` | Tạo lại `icons.json` từ bản tải về của `jesseweed/seti-ui`; bản đang dùng ở commit `2d6c5e68` |
 | `ui/preview.mjs` | Chạy bản xem trên trình duyệt ở `127.0.0.1` từ `target/ui-preview/`, tự tải lại khi sửa mã |
@@ -552,7 +555,17 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/ownChanges.ts` | Đọc nhật ký các phiên, chọn dòng chưa stage của một phiên và nêu phần đã stage của người khác |
 | `ui/src/screens/useFileMenu.tsx` | Menu chuột phải của tệp Git và nơi các mục mở tới |
 | `ui/src/screens/useOwnCommit.ts` | Commit đúng phần đã xác minh của một phiên trong một bước |
-| `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép bốn vùng, phím tắt và lệnh |
+| `ui/src/screens/Workspace.tsx` | Màn Workspace: ghép các vùng, giữ tab, cây đang chọn và nhận xét |
+| `ui/src/screens/WorkspaceSearch.tsx` | Giữ trạng thái tìm mã ngoài Workspace; chỉ khung tìm và tệp đang mở chạy lại khi gõ |
+| `ui/src/screens/WorkspaceAsk.tsx` | Giữ trạng thái hỏi mã ngoài Workspace; chỉ khung hỏi chạy lại khi gõ |
+| `ui/src/screens/RightPanel.tsx` | Khung bên phải: độ rộng, đóng mở, biểu tượng và lỗi hiển thị riêng |
+| `ui/src/screens/workspaceTabs.tsx` | Tên, biểu tượng và chú thích của từng loại tab |
+| `ui/src/screens/worktreeLookup.ts` | Tra cây, nhánh và trạng thái theo mã cây hoặc đường dẫn |
+| `ui/src/screens/useWorkspaceCommands.tsx` | Lệnh của Workspace trong bảng lệnh và phím tắt của chúng |
+| `ui/src/screens/useWorkspaceMenus.tsx` | Menu chuột phải của tab, nhóm tab, worktree và phiên |
+| `ui/src/screens/useWorkspaceSync.ts` | Đọc lại cây và tệp khi phiên, nhánh hoặc cửa sổ đổi; ghép tab với phiên còn sống |
+| `ui/src/screens/useBottomDock.ts` | Mở, gập và chuyển terminal giữa khung dưới và vùng giữa |
+| `ui/src/screens/useAgentRequest.ts` | Yêu cầu đang soạn cho agent và việc gửi nó |
 | `ui/src/screens/TabGroups.tsx` | Nhóm tab giữa, kéo thả, menu tab và menu nhóm |
 | `ui/src/screens/QuickOpen.tsx` | Bảng Đi tới: tab, worktree, repo, tệp và chức năng |
 | `ui/src/screens/useFileLists.ts` | Nối danh sách tệp với bảng Đi tới đang mở |

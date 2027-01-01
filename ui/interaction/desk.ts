@@ -39,14 +39,14 @@ export class Desk {
   #core: ChildProcess | undefined;
   #chrome: Chrome | undefined;
 
-  static async open(): Promise<Desk> {
+  static async open(before?: string): Promise<Desk> {
     const desk = new Desk();
     try {
       await desk.#prepare();
       await desk.startCore();
       const code = randomBytes(32).toString("hex");
       desk.#order({ code });
-      desk.#chrome = await Chrome.open(`http://127.0.0.1:${desk.#port}/#${code}`);
+      desk.#chrome = await Chrome.open(`http://127.0.0.1:${desk.#port}/#${code}`, before);
       await desk.chrome.until("the worktrees", `document.body.innerText.includes("first")`);
       return desk;
     } catch (error) {

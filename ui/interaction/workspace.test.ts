@@ -1,59 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Desk } from "./desk.ts";
-
-const LAUNCHER = ".ws-launch-layer";
-const REQUEST = ".aw-request";
-const GIT = 'dialog[aria-label="Git"]';
-const PALETTE = '[role="option"][aria-selected="true"]';
-const MOST_TABS = 80;
-
-async function onDesk(act: (desk: Desk) => Promise<void>, expected?: RegExp): Promise<void> {
-  const desk = await Desk.open();
-  try {
-    await act(desk);
-    assert.deepEqual(desk.chrome.problems.filter((problem) => !expected?.test(problem)), []);
-  } finally {
-    await desk.close();
-  }
-}
-
-const focused = (desk: Desk) => desk.chrome.evaluate<string>(`(({ tagName, ariaLabel, textContent }) => [tagName, ariaLabel ?? textContent.trim().slice(0, 40)].join(" "))(document.activeElement)`);
-const opened = (desk: Desk, selector: string) => desk.chrome.until(selector, `document.querySelector(${JSON.stringify(selector)})?.contains(document.activeElement)`);
-const closed = (desk: Desk, selector: string) => desk.chrome.until(`${selector} to close`, `!document.querySelector(${JSON.stringify(selector)})`);
-const currentTab = (desk: Desk, name: string) => desk.chrome.until(`the tab ${name}`, `!document.activeElement.matches("input") && document.querySelector(".ws-group .ws-tab-current")?.innerText.includes(${JSON.stringify(name)})`);
-const shows = (desk: Desk, text: string) => desk.chrome.until(`the terminal to show ${text}`, `[...document.querySelectorAll(".ws-group .xterm-rows")].some((rows) => rows.offsetParent && rows.textContent.replaceAll("\\u00a0", " ").includes(${JSON.stringify(text)}))`);
-const typesIntoTerminal = (desk: Desk) => desk.chrome.until("the terminal to take the keys", `document.activeElement.matches(".ws-group .xterm-helper-textarea")`);
-
-async function pick(desk: Desk, opening: string, text: string): Promise<void> {
-  await desk.chrome.press(opening);
-  await desk.chrome.until("the list", `document.activeElement.matches("input[role=combobox], [role=dialog] input, .fl-palette input")`);
-  await desk.chrome.type(text);
-  await desk.chrome.until(text, `document.querySelector(${JSON.stringify(PALETTE)})?.innerText.toLowerCase().includes(${JSON.stringify(text.toLowerCase())})`);
-  await desk.chrome.press("Enter");
-}
-
-async function start(desk: Desk, agent: string): Promise<void> {
-  await desk.chrome.press("Meta+n");
-  await opened(desk, LAUNCHER);
-  await reach(desk, agent, "Arrow");
-  await desk.chrome.press("Enter");
-  await closed(desk, LAUNCHER);
-  await currentTab(desk, agent);
-  await shows(desk, "ready /");
-  await desk.chrome.until(`the worktree of ${agent}`, `[...document.querySelectorAll("[data-new-agent]")].some(({ parentElement }) => parentElement.innerText.includes(${JSON.stringify(`agent/${agent}-1`)}))`);
-}
-
-async function reach(desk: Desk, name: string, by: "Tab" | "Arrow" = "Tab"): Promise<void> {
-  const seen = [];
-  for (let step = 0; step < MOST_TABS; step += 1) {
-    const now = await focused(desk);
-    if (now.includes(name)) return;
-    seen.push(now);
-    await desk.chrome.press(by === "Tab" ? "Tab" : "ArrowDown");
-  }
-  assert.fail(`no key reaches ${name}: ${[...new Set(seen)].join(", ")}`);
-}
+import { GIT, LAUNCHER, PALETTE, REQUEST, closed, currentTab, focused, onDesk, opened, pick, reach, shows, start, typesIntoTerminal } from "./flows.ts";
 
 test("mở worktree bằng phím, đóng bảng thì con trỏ về chỗ cũ", () => onDesk(async (desk) => {
   await pick(desk, "Meta+p", "second");
