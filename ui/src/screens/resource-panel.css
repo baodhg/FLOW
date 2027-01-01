@@ -36,7 +36,7 @@
 .fl-trend-plot span { position: absolute; top: 5px; right: 5px; padding: 0 5px; border-radius: 5px; background: var(--fl-sunken); font-size: 10.5px; color: var(--fl-muted); font-variant-numeric: tabular-nums; }
 .fl-trend figcaption { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; line-height: 15px; color: var(--fl-muted); font-variant-numeric: tabular-nums; }
 
-.resource-cores { display: flex; gap: 10px; margin-top: 8px; flex: none; }
+.resource-cores { display: flex; gap: 6px; margin-top: 8px; flex: none; }
 .resource-cores > div { min-width: max-content; --core: var(--fl-accent); }
 .resource-cores [data-core="efficiency"] { --core: var(--core-efficiency); }
 .resource-cores [data-core="performance"] { --core: var(--core-performance); }
