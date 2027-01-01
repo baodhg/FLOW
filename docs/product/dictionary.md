@@ -1041,7 +1041,7 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 |---|---|
 | Kiểu diff | `since_start`, `against_base`, `uncommitted` |
 | Lý do bỏ qua | `secret_path`, `hidden`, `build_directory`, `lock_or_minified`, `too_large`, `not_text`, `unreadable` |
-| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `harness_failed`, `statements_unverified`, `reasoning_missing`, `citations_rejected` |
+| Mã cảnh báo | `files_skipped`, `lines_redacted`, `results_capped`, `context_omitted`, `no_code_found`, `no_search_terms`, `harness_failed`, `statements_unverified`, `reasoning_missing`, `citations_rejected` |
 | Trạng thái câu trả lời | `answered`, `insufficient` |
 | Trạng thái máy chủ model | `ready`, `loading`, `unreachable`, `failed` |
 | Áp lực bộ nhớ | `normal`, `warning`, `critical` |

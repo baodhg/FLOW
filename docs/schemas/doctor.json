@@ -449,6 +449,7 @@
         "results_capped",
         "context_omitted",
         "no_code_found",
+        "no_search_terms",
         "harness_failed",
         "statements_unverified",
         "reasoning_missing",

@@ -744,6 +744,36 @@ fn ngữ_cảnh_đếm_đoạn_vượt_giới_hạn_mà_không_lộ_đường_d�
     client.close();
 }
 
+#[test]
+fn ngữ_cảnh_nói_rõ_khi_việc_không_có_từ_nào_để_tìm() {
+    let home = TempDir::new().unwrap();
+    let repo = TempDir::new().unwrap();
+    fs::write(repo.path().join("a.rs"), "fn needle() {}").unwrap();
+    let token = format!("ghp_{}", "a".repeat(20));
+    let program = brief_program(&home, &repo, &token);
+    grant(&home, &repo, "extended", Some(&program));
+    let mut client = Client::start(&home, &repo);
+    let unsearched = client.call("flow_context", json!({"task":"???"}));
+    assert!(
+        unsearched["data"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("safe_rule")
+    );
+    let mut codes = |task: &str| -> Vec<String> {
+        client.call("flow_context", json!({"task":task}))["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|warning| warning["code"].as_str().unwrap().to_owned())
+            .filter(|code| code.starts_with("no_"))
+            .collect()
+    };
+    assert_eq!(codes("???"), ["no_search_terms"]);
+    assert_eq!(codes("zzzunmatched"), ["no_code_found"]);
+    client.close();
+}
+
 fn git_in(folder: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])

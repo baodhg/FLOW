@@ -2,7 +2,9 @@ use crate::context::assemble;
 use crate::context_source::ContextSource;
 use crate::error::{Error, ErrorCode, Result, require};
 use crate::harness::{Harness, has_project_profile};
-use crate::output::{Failure, Request, Success, Warning, WarningCode, WorkspaceSummary};
+use crate::output::{
+    Failure, Request, Success, Warning, WarningCode, WorkspaceSummary, no_search_terms,
+};
 use crate::search::{context_hits, search_page};
 use crate::workspace::{SkipReason, Workspace, safe_source_label};
 use schemars::{JsonSchema, schema_for};
@@ -238,7 +240,14 @@ fn context(grant: &Grant, request: &Request, args: Value) -> Result<Reply> {
             "the task or required rules exceed the context budget",
         )
     })?;
-    let mut warnings = search_warnings(&workspace, found.capped, found.hits.is_empty());
+    let mut warnings = search_warnings(
+        &workspace,
+        found.capped,
+        found.has_terms && found.hits.is_empty(),
+    );
+    if !found.has_terms {
+        warnings.push(no_search_terms());
+    }
     warnings.extend(Warning::context_limit(found.ranked_over_limit));
     if restricted > 0 {
         warnings.push(Warning::new(

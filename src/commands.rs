@@ -13,7 +13,7 @@ use flow_local::harness::Harness;
 use flow_local::machine::{Machine, runtimes};
 use flow_local::output::{
     ContextReport, DoctorReport, Warning, WarningCode, WorkspaceSummary, capped_warning,
-    no_code_found, omitted_warning,
+    no_code_found, no_search_terms, omitted_warning,
 };
 use flow_local::page::{Listing, Page};
 use flow_local::rewrite;
@@ -710,7 +710,9 @@ fn context(
             ),
         ));
     }
-    if found.hits.is_empty() {
+    if !found.has_terms {
+        warnings.push(no_search_terms());
+    } else if found.hits.is_empty() {
         warnings.push(no_code_found());
     }
     warnings.extend(omitted_warning(&context.omitted));

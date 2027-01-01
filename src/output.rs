@@ -101,6 +101,7 @@ pub enum WarningCode {
     ResultsCapped,
     ContextOmitted,
     NoCodeFound,
+    NoSearchTerms,
     HarnessFailed,
     StatementsUnverified,
     ReasoningMissing,
@@ -327,6 +328,13 @@ fn days_in_year(year: u64) -> u64 {
 
 pub fn no_code_found() -> Warning {
     Warning::new(WarningCode::NoCodeFound, "no code matched the words used")
+}
+
+pub fn no_search_terms() -> Warning {
+    Warning::new(
+        WarningCode::NoSearchTerms,
+        "the task has no letters or digits, so no code was searched",
+    )
 }
 
 pub fn omitted_warning(omitted: &[String]) -> Option<Warning> {
