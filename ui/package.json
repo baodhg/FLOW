@@ -6,9 +6,10 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc",
-    "test": "node --test \"src/**/*.test.ts\" \"web/**/*.test.ts\"",
+    "test": "node --test \"src/**/*.test.ts\" \"web/**/*.test.ts\" \"endurance/**/*.test.ts\"",
     "interaction": "node --test \"interaction/*.test.ts\"",
     "preview": "node preview.mjs",
+    "endurance": "node endurance/run.ts",
     "web": "node web.mjs"
   },
   "dependencies": {
