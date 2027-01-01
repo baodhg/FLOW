@@ -172,6 +172,7 @@ pub struct ContextHits {
     pub over_limit: usize,
     pub ranked_over_limit: usize,
     pub capped: usize,
+    pub has_terms: bool,
 }
 
 pub fn context_hits(
@@ -180,7 +181,9 @@ pub fn context_hits(
     paths: &[String],
     limit: usize,
 ) -> ContextHits {
-    let (ranked, capped) = SearchQuery::new(task)
+    let query = SearchQuery::new(task).ok();
+    let has_terms = query.is_some();
+    let (ranked, capped) = query
         .map(|query| rank(files, &query, 0, |_, _| {}))
         .unwrap_or_default();
     let mut hits = Vec::new();
@@ -252,6 +255,7 @@ pub fn context_hits(
         over_limit,
         ranked_over_limit: (ranked.len() - selected.len()).saturating_sub(limit - priority),
         capped,
+        has_terms,
     }
 }
 

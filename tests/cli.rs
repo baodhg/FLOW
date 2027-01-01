@@ -360,6 +360,56 @@ fn log_nối_được_với_kết_quả_và_không_chứa_câu_tìm_hay_mã() {
 }
 
 #[test]
+fn việc_không_có_chữ_hay_số_được_báo_là_chưa_tìm_chứ_không_phải_không_khớp() {
+    let repo = repository();
+    let codes = |args: &[&str]| -> Vec<String> {
+        json(&run(repo.path(), args))["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|warning| warning["code"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let bare = codes(&["context", "???", "--json"]);
+    assert!(
+        bare.iter().any(|code| code == "no_search_terms"),
+        "{bare:?}"
+    );
+    assert!(bare.iter().all(|code| code != "no_code_found"), "{bare:?}");
+
+    let args = ["context", "???", "--json", "--path", "loan0.rs"];
+    let chosen = codes(&args);
+    assert!(
+        chosen.iter().any(|code| code == "no_search_terms"),
+        "{chosen:?}"
+    );
+    assert_eq!(
+        json(&run(repo.path(), &args))["data"]["context"]["included"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let worded = codes(&["context", "zzzunmatched", "--json"]);
+    assert!(
+        worded.iter().any(|code| code == "no_code_found"),
+        "{worded:?}"
+    );
+    assert!(
+        worded.iter().all(|code| code != "no_search_terms"),
+        "{worded:?}"
+    );
+
+    let text = run(repo.path(), &["context", "???"]);
+    assert!(text.status.success());
+    assert!(
+        String::from_utf8_lossy(&text.stderr)
+            .contains("the task has no letters or digits, so no code was searched")
+    );
+}
+
+#[test]
 fn harness_được_chỉ_định_mà_không_có_thì_cảnh_báo() {
     let repo = repository();
     let args = ["context", "loan", "--json", "--harness", "/no/such/flow"];
