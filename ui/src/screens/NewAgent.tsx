@@ -10,6 +10,8 @@ import { LaunchNotice, type LaunchIssue } from "./FailureNotice";
 import { AgentChoice } from "./AgentParts";
 import { branchName } from "./ReviewContext";
 import type { Agents } from "./useAgents";
+import { focusTab } from "./focusTab";
+import { radioKeys } from "./radioKeys";
 import { t } from "../language";
 import "./worktree-setup.css";
 
@@ -44,6 +46,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
   const [runSetup, setRunSetup] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const hasStarted = useRef(false);
   const [top, setTop] = useState(anchor?.top ?? 96);
   const agent = enabled.find(({ name }) => name === wanted) ?? enabled[0];
   const supportsStdio = agent?.family === "codex" && agent.arguments.length === 0;
@@ -67,6 +70,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
     return () => {
       element.close();
       requestAnimationFrame(() => {
+        if (hasStarted.current) return focusTab(document.querySelector(".fl-root"));
         if (document.activeElement !== document.body || !(previous instanceof HTMLElement) || !previous.isConnected) return;
         previous.focus();
         if (document.activeElement === document.body && previous.hasAttribute("data-new-agent")) {
@@ -103,6 +107,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
       const session = await createAgentSession(worktree.id, agent.name, plan.kind === "here" ? { kind: "here" } : { kind: "new_worktree", name, base: worktree.branch ?? worktree.base_branch ?? "HEAD" }, kind === "new_worktree" && runSetup, useStdio);
       launched = true;
       await onCreated(session);
+      hasStarted.current = true;
       onClose();
     } catch (reason) {
       const failure = toFailure(reason);
@@ -159,7 +164,7 @@ export function NewAgent({ worktree, anchor, root, agents, taken, sharing, onSet
               { value: "here", label: t("runHere"), icon: <BranchIcon /> },
             ]}
           />}
-          <div className="ws-new-agents" role="radiogroup" aria-label="Agent">
+          <div className="ws-new-agents" role="radiogroup" aria-label="Agent" onKeyDown={radioKeys}>
             {(agents.agents ?? []).map((item) => (
               <div key={item.name} className="ws-new-agent" data-off={!enabled.includes(item) || undefined}>
                 <AgentChoice

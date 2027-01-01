@@ -49,14 +49,14 @@ Hỏi kèm REQ hoặc ADR liên quan, các lựa chọn và hệ quả. Người
 ## Kiểm tra trước khi mở PR
 
 ```sh
-cd ui && npm ci && npm run typecheck && npm test && npm run build && cd ..
+cd ui && npm ci && npm run typecheck && npm test && npm run build && npm run interaction && cd ..
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 node --test .github/scripts/*.test.mjs
 ```
 
-Ubuntu chạy `cargo fmt --all --check`, rồi clippy và test với `-p flow-local -p flow-terminal`, và test của `.github/scripts/`; job `desk` trên macOS chạy các lệnh đầy đủ ở trên.
+Ubuntu chạy `cargo fmt --all --check`, rồi clippy và test với `-p flow-local -p flow-terminal`, và test của `.github/scripts/`; job `desk` trên macOS chạy các lệnh đầy đủ ở trên, trừ `npm run interaction`, vì lệnh này cần Chrome và phiên đăng nhập có màn hình.
 
 Chạy đủ trên máy macOS trước khi đẩy. Điều kiện merge ở `docs/decisions/ADR-0006-commits-and-merging.md`.
 
