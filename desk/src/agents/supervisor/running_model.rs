@@ -74,6 +74,7 @@ struct DiscoveryBudget {
     probes: usize,
     opens: usize,
     active: usize,
+    settled: usize,
 }
 
 impl DiscoveryBudget {
@@ -83,6 +84,10 @@ impl DiscoveryBudget {
             DISCOVERY_LIMIT - self.probes,
             DISCOVERY_LIMIT - self.opens,
         )
+    }
+
+    fn spare_probes(&self) -> usize {
+        self.probes.saturating_sub(self.settled)
     }
 }
 
@@ -152,6 +157,10 @@ impl ModelSync {
                 .iter()
                 .filter(|(_, _, _, state)| state.project_scan.is_some())
                 .count(),
+            settled: waiting
+                .iter()
+                .filter(|(_, _, _, state)| state.record.is_some())
+                .count(),
         };
         waiting.sort_by_key(|(id, _, _, followed)| (followed.last_discovery_turn, *id));
         let mut located: Vec<_> = waiting
@@ -195,6 +204,7 @@ impl Followed {
         budget: &mut DiscoveryBudget,
     ) -> Reading<Found> {
         budget.active -= usize::from(self.project_scan.is_some());
+        budget.settled -= usize::from(self.record.is_some());
         let found = match subject.kind {
             RecordKind::Claude => self.claude_record(subject, processes, budget),
             RecordKind::Codex => {
@@ -362,7 +372,7 @@ fn claude_record_of(
             return Ok(Found::Same);
         }
     }
-    if budget.entries == 0 || budget.probes == 0 {
+    if budget.entries == 0 || budget.spare_probes() == 0 {
         return Ok(Found::Unknown);
     }
     let missing = if is_same { Found::Same } else { Found::Unknown };
@@ -388,7 +398,7 @@ fn claude_record_of(
     };
     let limit = PROJECT_ENTRIES_PER_TURN
         .min(budget.entries)
-        .min(budget.probes);
+        .min(budget.spare_probes());
     for _ in 0..limit {
         let Some(entry) = active.entries.next() else {
             *scan = None;
@@ -1139,6 +1149,29 @@ mod tests {
         crowd.tick();
         assert_eq!(scans(&crowd), 0);
         assert!(crowd.sync.followed.is_empty());
+    }
+
+    #[test]
+    fn năm_phiên_đang_dò_hết_trần_không_làm_phiên_đã_xác_nhận_mất_xác_nhận() {
+        let mut crowd = Crowd::new(7);
+        let projects = crowd.folder.path().join("projects");
+        for id in 0..600 {
+            fs::create_dir(projects.join(id.to_string())).unwrap();
+        }
+        for id in [5, 6] {
+            crowd.append(id, &format!("{}\n", answer("claude-haiku-5-5", "low")));
+        }
+        let mut ticks = Vec::new();
+        for _ in 0..12 {
+            let (_, shown) = crowd.tick();
+            ticks.push([5, 6].map(|id| shown[&id].is_some()));
+            let (entries, probes, opens) = crowd.sync.discovery_used;
+            assert!(entries.max(probes).max(opens) <= DISCOVERY_LIMIT);
+        }
+        for session in [0, 1] {
+            let found = ticks.iter().position(|tick| tick[session]).unwrap();
+            assert!(ticks[found..].iter().all(|tick| tick[session]), "{ticks:?}");
+        }
     }
 
     fn sampled_descriptors() -> usize {
