@@ -377,6 +377,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/index.html` | Trang của cửa sổ chính |
 | `ui/resources.html` | Trang của bảng tài nguyên |
 | `ui/src/main.tsx` | Gắn giao diện vào trang |
+| `ui/src/resourceLevels.ts` | Ngưỡng bình thường, cao, nguy hiểm của từng số đo |
+| `ui/src/resourceLevels.test.ts` | Test các ngưỡng |
 | `ui/src/resources.tsx` | Gắn bảng tài nguyên vào trang |
 | `ui/src/theme.ts` | Chọn nền sáng hay tối theo cài đặt và hệ điều hành |
 | `ui/src/App.tsx` | Khung ứng dụng: đổi màn, thư mục đang mở, cài đặt |

@@ -5,7 +5,7 @@ import type { Series } from "./trend";
 export interface TrendArea {
   from: Series;
   to: Series;
-  tone: "strong" | "soft" | "wash";
+  tone: "strong" | "soft" | "second" | "wash";
 }
 
 interface TrendChartProps {
