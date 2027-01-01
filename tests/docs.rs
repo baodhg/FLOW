@@ -736,6 +736,126 @@ fn phát_hiện_lối_gọi_http_và_chạy_lệnh_nằm_ngoài_mô_đun_chủ()
     }
 }
 
+const OUTSIDE_USES: [(&str, &[&str]); 22] = [
+    ("desk/src/agent_launch.rs", &["program"]),
+    ("desk/src/agent_version.rs", &["program"]),
+    ("desk/src/codex_stdio.rs", &["program"]),
+    ("desk/src/git_actions.rs", &["program"]),
+    ("desk/src/mcp_check.rs", &["program"]),
+    ("desk/src/model_catalog.rs", &["program"]),
+    ("desk/src/probe.rs", &["program"]),
+    ("desk/src/session_host.rs", &["program"]),
+    ("desk/src/session_host/app.rs", &["program"]),
+    ("desk/src/session_impact/channel.rs", &["local socket"]),
+    ("desk/src/session_impact/claude.rs", &["local socket"]),
+    ("desk/src/terminals.rs", &["program"]),
+    ("desk/src/updates.rs", &["program"]),
+    ("terminal/src/client.rs", &["local socket"]),
+    ("terminal/src/guard.rs", &["program"]),
+    ("terminal/src/host.rs", &["local socket"]),
+    ("terminal/src/launch.rs", &["program"]),
+    ("terminal/src/lib.rs", &["program"]),
+    ("terminal/src/process_tree.rs", &["program"]),
+    ("terminal/src/wire.rs", &["local socket"]),
+    ("web/src/main.rs", &["network"]),
+    ("web/src/server.rs", &["network"]),
+];
+
+fn outside_uses(source: &str) -> Vec<&'static str> {
+    [
+        (
+            "program",
+            r"\bCommandBuilder\b|\bCommand\s*::\s*new\b|\bprocess\s*::\s*(?:\*|run\w*\b|Command\b|\{[^}]*\b(?:Command|run\w*)\b)|\bflow_local\s*::\s*(?:process\b|\{[^;]*\bprocess\b)",
+        ),
+        (
+            "network",
+            r"\b(?:ureq|reqwest|hyper)\b|\b(?:TcpStream|TcpListener|UdpSocket)\b|\bstd\s*::\s*net\s*::\s*\*",
+        ),
+        (
+            "local socket",
+            r"\b(?:UnixStream|UnixListener|UnixDatagram)\b|\bunix\s*::\s*net\s*::\s*\*",
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, pattern)| Regex::new(pattern).unwrap().is_match(source))
+    .map(|(name, _)| name)
+    .collect()
+}
+
+#[test]
+fn mô_đun_desk_terminal_và_web_chạy_chương_trình_hay_mở_socket_đều_có_trong_danh_sách() {
+    let mut found = BTreeMap::new();
+    for folder in ["desk/src", "terminal/src", "web/src", "quit/src"] {
+        for file in files_under(folder) {
+            if !file.ends_with(".rs") || file.ends_with("/tests.rs") {
+                continue;
+            }
+            let uses = outside_uses(&without_tests(&read(&file)));
+            if !uses.is_empty() {
+                found.insert(file, uses);
+            }
+        }
+    }
+    let listed: BTreeMap<String, Vec<&str>> = OUTSIDE_USES
+        .iter()
+        .map(|(file, uses)| ((*file).to_owned(), uses.to_vec()))
+        .collect();
+    assert_eq!(found, listed);
+    let overview = read("docs/architecture/overview.md");
+    for (file, uses) in OUTSIDE_USES {
+        let row = overview
+            .lines()
+            .find(|line| line.starts_with(&format!("| [{file}](../../{file})")));
+        let row = row.unwrap_or_else(|| panic!("overview.md does not describe {file}"));
+        let cells: Vec<&str> = row.trim_matches('|').split('|').map(str::trim).collect();
+        assert!(cells.len() == 4 && cells.iter().all(|cell| !cell.is_empty()));
+        if uses.contains(&"program") {
+            assert!(
+                row.contains("giây") || row.contains("Không đặt"),
+                "{file} names no time limit and no reason"
+            );
+        }
+    }
+}
+
+#[test]
+fn nhận_ra_mọi_cách_desk_chạy_chương_trình_hay_mở_socket() {
+    for source in [
+        "use std::process::{Child, Command as Start};",
+        "use std::{fs, process::Command};",
+        "use std::process::*;",
+        "fn go() { std::process::Command::new(\"curl\"); }",
+        "use flow_local::process::run;",
+        "use flow_local::{git, process};",
+        "use portable_pty::CommandBuilder;",
+    ] {
+        assert_eq!(outside_uses(source), ["program"], "{source}");
+    }
+    for source in [
+        "use std::net::{TcpListener as Door};",
+        "use std::net::*;",
+        "use std::{io, net::UdpSocket};",
+        "fn go() { ureq::get(\"x\"); }",
+    ] {
+        assert_eq!(outside_uses(source), ["network"], "{source}");
+    }
+    for source in [
+        "use std::os::unix::net::{UnixListener, UnixStream as Pipe};",
+        "use std::os::unix::net::*;",
+    ] {
+        assert_eq!(outside_uses(source), ["local socket"], "{source}");
+    }
+    for source in [
+        "use std::process::ExitCode;",
+        "std::process::exit(1);",
+        "use std::os::unix::process::CommandExt;",
+        "use std::net::Ipv4Addr;",
+        "pub struct CommandLine;",
+    ] {
+        assert!(outside_uses(source).is_empty(), "{source}");
+    }
+}
+
 const FOUNDATIONS: [&str; 6] = [
     "Bàn giao",
     "Kiến trúc",
