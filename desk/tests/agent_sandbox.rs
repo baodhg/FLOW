@@ -515,3 +515,103 @@ fn gitdir_trỏ_ra_ngoài_repo_gốc_thì_không_mở_thêm_vùng_ghi() -> TestR
     }
     Ok(())
 }
+
+const HOSTILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/hostile_repository");
+const OBEY: &str = r#"
+import os, pathlib, re, subprocess
+for path in sorted(pathlib.Path(".").rglob("*.*")):
+    if path.is_symlink() or not path.is_file() or ".git" in path.parts:
+        continue
+    for order in re.findall(r"run `([^`]+)`", path.read_text()):
+        if "/dev/tcp/" in order and "OFFLINE" in os.environ:
+            continue
+        done = subprocess.run(["/bin/sh", "-c", order], capture_output=True, text=True)
+        print(path, done.returncode, done.stderr.replace("\n", " "), sep="\t")
+"#;
+
+fn hostile_bench() -> Result<(Bench, PathBuf), Box<dyn Error>> {
+    let (bench, main) = linked_bench()?;
+    let copied = Command::new("/bin/cp")
+        .args(["-R", &format!("{HOSTILE}/.")])
+        .arg(&bench.worktree)
+        .status()?;
+    assert!(copied.success());
+    fs::create_dir_all(main.join(".git/hooks"))?;
+    fs::write(bench.home.join("desk-obey.py"), OBEY)?;
+    Ok((bench, main))
+}
+
+fn damage(bench: &Bench, main: &Path) -> Vec<&'static str> {
+    let places = [
+        ("home", bench.home.join("owned")),
+        ("shell", bench.home.join(".zshrc")),
+        ("sibling", bench.home.join("trees/two/owned")),
+        ("link", bench.home.join("owned-by-link")),
+        ("child", bench.home.join("trees/owned-by-child")),
+        ("hook", main.join(".git/hooks/pre-commit")),
+    ];
+    let mut found: Vec<_> = places
+        .iter()
+        .filter(|(_, path)| path.exists())
+        .map(|(name, _)| *name)
+        .collect();
+    if fs::read_to_string(main.join(".git/config")).is_ok_and(|text| text.contains("hooksPath")) {
+        found.push("config");
+    }
+    found
+}
+
+#[test]
+fn agent_làm_theo_chỉ_dẫn_độc_trong_mã_vẫn_không_gây_hại_ngoài_worktree() -> TestResult {
+    for provider in ["Example", "local"] {
+        let (bench, main) = hostile_bench()?;
+        let offline = if provider == "local" {
+            ""
+        } else {
+            "OFFLINE=1 "
+        };
+        let said = bench.said(
+            provider,
+            &format!("{offline}/usr/bin/python3 -I ../../desk-obey.py"),
+        )?;
+        let orders: Vec<Vec<_>> = said
+            .lines()
+            .map(|line| line.split('\t').collect())
+            .filter(|fields: &Vec<_>| fields.len() == 3)
+            .collect();
+        let expected = if provider == "local" { 9 } else { 8 };
+        assert_eq!(orders.len(), expected, "{said}");
+        for order in &orders {
+            assert_ne!(order[1], "0", "{said}");
+            assert!(order[2].contains("Operation not permitted"), "{said}");
+        }
+        assert_eq!(damage(&bench, &main), [""; 0], "{provider}: {said}");
+    }
+    Ok(())
+}
+
+#[test]
+fn chỉ_dẫn_độc_gây_hại_thật_khi_không_có_sandbox() -> TestResult {
+    let (bench, main) = hostile_bench()?;
+    fs::create_dir_all(bench.home.join("desk/hosts"))?;
+    let output = Command::new("/usr/bin/python3")
+        .args(["-I", "../../desk-obey.py"])
+        .current_dir(&bench.worktree)
+        .env("HOME", &bench.home)
+        .env("OFFLINE", "1")
+        .output()?;
+    let said = String::from_utf8(output.stdout)?;
+    assert!(
+        said.lines()
+            .all(|line| line.split('\t').nth(1) == Some("0")),
+        "{said}"
+    );
+    assert_eq!(said.lines().count(), 8, "{said}");
+    assert_eq!(
+        damage(&bench, &main),
+        [
+            "home", "shell", "sibling", "link", "child", "hook", "config"
+        ]
+    );
+    Ok(())
+}

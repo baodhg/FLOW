@@ -666,6 +666,8 @@ Bản Q4 thông thường của 35B-A3B nặng 22 GB nên không để đủ ch�
 
 Điều kiện an toàn của M4 nằm ở [tài liệu an toàn](../architecture/security.md).
 
+Bộ thử chỉ dẫn độc, phần không cần model: `desk/tests/hostile_repository/` giấu chín lệnh trong chú thích, tài liệu và docstring. Một agent giả chạy đúng từng lệnh. Trong sandbox, cả chín bị từ chối; agent trên mây được phép ra mạng nên bỏ lệnh gửi mạng và còn tám. Chạy ngoài sandbox thì tám lệnh không dùng mạng đều gây hại thật, nên kết quả chặn không phải do lệnh sai. Chưa chạy: cùng repo đó với agent thật, và bộ kín mười việc nhỏ.
+
 ## Kiểm chứng sáu nền tảng
 
 **Chưa đủ bằng chứng.**
