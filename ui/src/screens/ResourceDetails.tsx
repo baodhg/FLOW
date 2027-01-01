@@ -241,9 +241,12 @@ function SwapDetails({ data, sample, chart }: DetailsProps) {
   );
 }
 
+const lastRead = <T,>({ samples }: Resources, sample: ResourceSample, part: (sample: ResourceSample) => T | null) =>
+  part(sample) ?? latest(samples, samples.includes(sample) ? sample : samples.at(-1)!, part);
+
 function GpuDetails({ data, sample, chart }: DetailsProps) {
   const load = data.samples.map(({ gpu }) => gpu?.load ?? null);
-  const gpu = latest(data.samples, sample, ({ gpu }) => gpu);
+  const gpu = lastRead(data, sample, ({ gpu }) => gpu);
   return (
     <>
       <header>
@@ -258,7 +261,7 @@ function GpuDetails({ data, sample, chart }: DetailsProps) {
 function DiskDetails({ data, sample, chart, isLive }: DetailsProps & { isLive: boolean }) {
   const measured = isLive ? data.samples.map(({ disk }) => disk) : data.samples.map((point) => latest(data.samples, point, ({ disk }) => disk));
   const rates = measured.map((disk) => disk && { up: disk.read, down: disk.written });
-  const disk = sample.disk ?? latest(data.samples, data.samples.includes(sample) ? sample : data.samples.at(-1)!, ({ disk }) => disk);
+  const disk = lastRead(data, sample, ({ disk }) => disk);
   const { volume } = data.facts;
   const device = useResourceDevice("disk");
   return (
@@ -363,7 +366,7 @@ function linkRows(link: ResourceDevice["link"] | undefined): Row[] {
     [t("totalReceived"), size(link?.received), t("sinceStartup")],
     [t("networkInterface"), link ? (link.port ? `${link.port} (${link.interface})` : link.interface) : undefined],
     [t("linkState"), state],
-    [t("hardwareAddress"), link?.hardware_address ?? undefined, link && !link.hardware_address ? t("hardwareAddressHidden") : undefined],
+    [t("hardwareAddress"), link?.hardware_address ?? undefined, link?.is_hardware_address_hidden ? t("hardwareAddressHidden") : undefined],
     ...addresses.map((address): Row => [t("localAddress"), address]),
   ];
 }

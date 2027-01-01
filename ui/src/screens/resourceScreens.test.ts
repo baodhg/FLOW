@@ -124,6 +124,13 @@ test("bảng CPU để tải, nhiệt độ và thời gian bật máy mỗi th�
   assert.match(rows, /2,5 · 2,5 · 4,6/);
 });
 
+test("bảng GPU hiện số của mẫu vừa đo, mẫu chưa có GPU thì lấy số đọc gần nhất", () => {
+  const big = (gpu: number | null) => draw(screens.ResourceDetails, { metric: "gpu", data: { ...measured([sample(2, 10, 30), sample(0, 10, null)]), current: sample(0, 10, gpu) } }).match(/<header>.*?<\/header>/s)![0];
+  assert.match(big(73), /73/);
+  assert.match(big(null), /30/);
+  assert.match(big(73), /1,0 GB/);
+});
+
 test("RAM ghi phần trăm đang dùng và phần trăm áp lực", () => {
   const data = { ...measured([sample(0, 10, 10)]), pressure_percent: 26 };
   const markup = draw(screens.ResourceDetails, { metric: "memory", data });
@@ -159,8 +166,11 @@ test("chưa đọc được thiết bị thì từng hàng hiện dấu gạch c
 });
 
 test("địa chỉ MAC không đọc được thì hiện dấu gạch kèm lý do", () => {
-  const network = draw(screens.LinkDetails, { link: { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: null, addresses: [], received: 1, sent: 1 } });
+  const network = draw(screens.LinkDetails, { link: { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: null, is_hardware_address_hidden: true, addresses: [], received: 1, sent: 1 } });
   assert.match(network, /title="macOS không cho FLOW đọc địa chỉ này"><dt>Địa chỉ MAC<\/dt><dd>—/);
+  const tunnel = draw(screens.LinkDetails, { link: { interface: "utun4", port: null, is_active: null, hardware_address: null, is_hardware_address_hidden: false, addresses: [], received: 1, sent: 1 } });
+  assert.doesNotMatch(tunnel, /macOS không cho/);
+  assert.match(tunnel, /Địa chỉ MAC<\/dt><dd>—/);
 });
 
 test("bảng thanh menu nối các lần đo ổ đĩa thưa thành một đường và vẫn đứt khi nghỉ lâu", () => {

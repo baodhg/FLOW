@@ -81,7 +81,7 @@ export const handlers: Record<string, Handler> = {
   resource_device: () => ({
     processor_temperature: 47.2,
     drive: { name: "Example SSD", read: 6.3e12, written: 5.13e12, temperature: 41, health: 100, is_verified: true },
-    link: { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: "02:00:00:00:00:01", addresses: ["192.0.2.7", "2001:db8::1"], received: 11.66e9, sent: 3.02e9 },
+    link: { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: "02:00:00:00:00:01", is_hardware_address_hidden: false, addresses: ["192.0.2.7", "2001:db8::1"], received: 11.66e9, sent: 3.02e9 },
   }),
   read_connection: () => connection(),
   set_connection_checks: ({ enabled }) => {

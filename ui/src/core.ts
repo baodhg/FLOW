@@ -733,7 +733,7 @@ export type Metric = "cpu" | "memory" | "disk" | "network";
 export interface ResourceDevice {
   processor_temperature: number | null;
   drive: { name: string | null; read: number | null; written: number | null; temperature: number | null; health: number | null; is_verified: boolean | null } | null;
-  link: { interface: string; port: string | null; is_active: boolean | null; hardware_address: string | null; addresses: string[]; received: number | null; sent: number | null } | null;
+  link: { interface: string; port: string | null; is_active: boolean | null; hardware_address: string | null; is_hardware_address_hidden: boolean; addresses: string[]; received: number | null; sent: number | null } | null;
 }
 
 export interface Connection {

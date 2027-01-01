@@ -75,7 +75,11 @@ impl Checks {
                     latency_ms: *latency_ms,
                 })
                 .collect(),
-            latency_ms: self.kept.back().and_then(|(_, latency)| *latency),
+            latency_ms: self
+                .kept
+                .back()
+                .filter(|_| self.problem.is_none())
+                .and_then(|(_, latency)| *latency),
             jitter_ms: (!gaps.is_empty()).then(|| gaps.iter().sum::<f64>() / gaps.len() as f64),
             problem: self.problem.clone(),
         }
@@ -154,6 +158,9 @@ mod tests {
             (answer.checks.len(), answer.problem.as_deref()),
             (2, Some("no ping"))
         );
+        let mut broken = recorded(&[Some(40.0)]);
+        broken.record(SystemTime::now(), Err("no ping".into()));
+        assert_eq!(broken.answer(SystemTime::now()).latency_ms, None);
     }
 
     #[test]
