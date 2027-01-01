@@ -123,6 +123,26 @@ test("RAM ghi phần trăm đang dùng và phần trăm áp lực", () => {
   assert.match(markup, /Bình thường 26%/);
 });
 
+test("bảng RAM để áp lực và Swap ở hàng riêng dưới biểu đồ, đầu bảng chỉ còn phần trăm đang dùng", () => {
+  const markup = draw(screens.ResourceDetails, { metric: "memory", data: { ...measured([sample(0, 10, 10)]), pressure_percent: 26 } });
+  const header = /<header>.*?<\/header>/s.exec(markup)![0];
+  assert.equal(header.match(/class="resource-fact"/g)?.length, 1);
+  assert.doesNotMatch(header, /Swap|Áp lực/);
+  assert.match(markup, /Áp lực<\/dt><dd>Bình thường 26%/);
+  assert.match(markup, /Swap<\/dt><dd>1,0 GB/);
+});
+
+test("tổng RAM tròn số thì không kèm phần thập phân ở cả hai ngôn ngữ", () => {
+  const markup = () => draw(screens.ResourceDetails, { metric: "memory", data: measured([sample(0, 10, 10)]) });
+  assert.match(markup(), /\/ 32 GB/);
+  screens.setLanguage("en");
+  try {
+    assert.match(markup(), /\/ 32 GB/);
+  } finally {
+    screens.setLanguage("vi");
+  }
+});
+
 test("chưa đọc được thiết bị thì từng hàng hiện dấu gạch chứ không hiện số 0", () => {
   const disk = draw(screens.ResourceDetails, { metric: "disk", data: measured([sample(0, 10, 10)]) });
   for (const label of ["Tổng đã đọc", "Tổng đã ghi", "Nhiệt độ", "Tình trạng"]) assert.match(disk, new RegExp(`${label}</dt><dd>—`));
