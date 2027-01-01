@@ -6,6 +6,7 @@
 | Làm gì trước, khi nào được đi tiếp | [Lộ trình](product/roadmap.md) |
 | Phát hành cái gì, kiểm gì trước khi công khai | [Phát hành](product/release.md) |
 | Làm sao để nhiều người muốn đóng góp | [Thu hút người đóng góp](product/contributors.md) |
+| Người ngoài dựng Desk và thử bàn giao qua hai worktree thế nào | [Phiếu thử bàn giao theo README](product/handoff-trial.md) |
 | Giao diện trông ra sao, thao tác thế nào | [Thiết kế giao diện](product/design.md) |
 | Ảnh và cách thử bản giao diện tạo phiên, giao việc theo Affect UI | [Nghiệm thu giao diện agent](product/agent-workbench-acceptance.md) |
 | Yêu cầu và ai đã chốt | [Sổ yêu cầu](requirements/registry.yaml) |

@@ -82,7 +82,7 @@ Tên thư mục và tệp tra ở [từ điển thư mục](../architecture/stru
 | Luật critical | `is_critical` | Luật không bao giờ được cắt khỏi ngữ cảnh |
 | Nhiệm vụ | `Task` | Một việc cụ thể người dùng giao cho worker agent |
 | Lần giao | `Dispatch` | Một lần giao nhiệm vụ cho một worker agent |
-| Bản bàn giao | `Handoff` | Bản ghi bền trên máy về nhiệm vụ, trạng thái và tham chiếu bằng chứng để tiếp tục việc |
+| Bản bàn giao | `Handoff` | Bản ghi bền trên máy về nhiệm vụ, trạng thái và tham chiếu bằng chứng để tiếp tục việc. Xem [phiếu thử bàn giao theo README](handoff-trial.md) |
 | Trở ngại | `Blocker` | Vấn đề có lý do cụ thể đang ngăn nhiệm vụ tiếp tục |
 
 Dễ nhầm:
