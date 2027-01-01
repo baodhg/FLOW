@@ -3,7 +3,7 @@ import { closeResources, fitResources } from "../core";
 import type { Metric } from "../core";
 import { useTheme } from "../theme";
 import { FailureNotice } from "./FailureNotice";
-import { METRIC_LABELS, ResourceDetails, SLOTS } from "./ResourceDetails";
+import { panelTitle, ResourceDetails, SLOTS } from "./ResourceDetails";
 import { useResources } from "./useResources";
 import { t } from "../language";
 
@@ -56,8 +56,8 @@ export function ResourcePanel() {
 
   return (
     <main ref={page} className="fl-root resources resources-page" data-theme={theme} data-motion={LOOK.get("motion") === "reduce" ? "reduce" : undefined}>
-      <section aria-label={METRIC_LABELS[metric]}>
-        <h2 className="resource-title">{METRIC_LABELS[metric]}</h2>
+      <section aria-label={panelTitle(metric)}>
+        <h2 className="resource-title">{panelTitle(metric)}</h2>
         {failure ? <FailureNotice title={t("cannotReadMeasurements")} failure={failure} /> : data?.samples.length ? <ResourceDetails key={metric} metric={metric} data={{ ...data, samples: data.samples.slice(-SLOTS) }} /> : <p className="fl-note">{t("measuring")}</p>}
       </section>
     </main>

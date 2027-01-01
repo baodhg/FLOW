@@ -5,8 +5,10 @@ import { setLanguage } from "./language.ts";
 
 setLanguage("vi");
 
-test("bộ nhớ đổi sang GB từ 1024 MB và dùng dấu phẩy", () => {
+test("bộ nhớ đổi sang GB từ 1000 MB để dấu chấm hàng nghìn không bị đọc thành phần thập phân", () => {
   assert.equal(joined(memorySize(890 * 1024 ** 2)), "890 MB");
+  assert.equal(joined(memorySize(999 * 1024 ** 2)), "999 MB");
+  assert.equal(joined(memorySize(1009 * 1024 ** 2)), "1,0 GB");
   assert.equal(joined(memorySize(1023.7 * 1024 ** 2)), "1,0 GB");
   assert.equal(joined(memorySize(9241 * 1024 ** 2)), "9,0 GB");
 });

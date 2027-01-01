@@ -20,6 +20,7 @@ interface LiveChartProps {
   span: number;
   step: number;
   limitLabel: string;
+  lowLabel?: string;
   startLabel: string;
   stepLabel?: string;
   pointLabel: string;
@@ -42,7 +43,7 @@ function useSlide(newestAt: number, span: number) {
   return layer;
 }
 
-export function LiveChart({ label, areas, ages, newestAt, range, span, step, limitLabel, startLabel, stepLabel, pointLabel, selected, onSelect }: LiveChartProps) {
+export function LiveChart({ label, areas, ages, newestAt, range, span, step, limitLabel, lowLabel, startLabel, stepLabel, pointLabel, selected, onSelect }: LiveChartProps) {
   const layer = useSlide(newestAt, span);
   const [low, high] = range;
   const y = (value: number) => LIVE_HEIGHT - ((value - low) / (high - low || 1)) * (LIVE_HEIGHT - 6);
@@ -73,6 +74,7 @@ export function LiveChart({ label, areas, ages, newestAt, range, span, step, lim
           {selected !== null && <u className="fl-live-cursor" style={{ left: `${(100 * liveX(ages[selected] ?? 0, span)) / LIVE_WIDTH}%` }} />}
         </div>
         <span>{limitLabel}</span>
+        {lowLabel && <span data-limit="low">{lowLabel}</span>}
       </div>
       <figcaption>
         <span>{startLabel}</span>
