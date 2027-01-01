@@ -130,7 +130,7 @@ cargo install tauri-cli --version 2.13.0 --locked
 cd desk && cargo tauri build -- --locked
 ```
 
-The bundle is written to `target/release/bundle/macos/FLOW.app`. It is not signed with a Developer ID, so use it on the Mac that built it.
+The bundle is written to `target/release/bundle/macos/FLOW.app`. It is not signed with a Developer ID, so use it on the Mac that built it. It declares macOS 11.0, the lowest version the binary accepts, but has only been tried on macOS 27.3.
 
 To update or go back, check out the version you want and build again. Running agents and terminals carry over between builds that have the session host. Version 0.2.0 does not have it, so finish your sessions before you move from or to 0.2.0.
 
