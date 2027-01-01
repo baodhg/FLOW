@@ -573,15 +573,19 @@ fn khai_báo_lệnh_desk_khớp_manifest_kiểu_trang_và_quyền_cửa_sổ() {
     );
     check_command_set("UI commands", &declared, &typed).unwrap();
 
-    let panel: BTreeSet<_> = ["resources", "resource_apps", "close_resources"]
+    let panel_only = BTreeSet::from(["fit_resources", "close_resources"].map(str::to_owned));
+    let shared = [
+        "resources",
+        "resource_apps",
+        "resource_device",
+        "read_connection",
+    ];
+    let panel: BTreeSet<_> = shared
         .map(str::to_owned)
         .into_iter()
+        .chain(panel_only.iter().cloned())
         .collect();
-    let main: BTreeSet<_> = declared
-        .iter()
-        .filter(|name| *name != "close_resources")
-        .cloned()
-        .collect();
+    let main: BTreeSet<_> = declared.difference(&panel_only).cloned().collect();
     let active = active_capabilities(&read("desk/tauri.conf.json"));
     let expected = BTreeSet::from(["main".to_owned(), "resources".to_owned()]);
     check_command_set("active capabilities", &expected, &active).unwrap();
