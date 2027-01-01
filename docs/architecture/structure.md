@@ -54,6 +54,7 @@ FLOW/
 | `ui/` | Cấu hình npm, TypeScript và build | Kết quả build, thư viện đã tải | Tên do công cụ quy định |
 | `ui/web/` | Cầu nối giữa giao diện và lõi khi chạy trong trình duyệt | Dữ liệu mẫu, thành phần giao diện | `camelCase.ts` |
 | `ui/interaction/` | Bài thử thao tác: Chrome thật điều khiển Desk thật bằng phím | Dữ liệu người dùng, agent thật, gọi mạng ngoài máy | `camelCase.ts` |
+| `ui/endurance/` | Lượt thử nhiều giờ, chạy khi người dùng gọi: mở và đóng Desk quanh các phiên đang chạy | Lượt chạy trong CI, dữ liệu FLOW của người dùng | `camelCase.ts` |
 | `ui/preview/` | Desk giả trả dữ liệu mẫu để xem giao diện trên trình duyệt | Gọi lõi thật, đọc tệp, gọi mạng | `camelCase.ts` |
 | `ui/preview/fake/` | Dữ liệu mẫu và lệnh IPC giả của từng tính năng | Gọi lõi thật, dữ liệu từ dự án riêng tư | `kebab-case.ts` theo tính năng |
 | `ui/src/` | Khung ứng dụng, cửa gọi lõi, hàm thuần | Gọi mạng, dữ liệu từ dự án riêng tư | Component `PascalCase.tsx`, còn lại `camelCase.ts` |
@@ -373,6 +374,12 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/interaction/renders.ts` | Đếm component chạy lại qua hook có sẵn của React, không sửa mã |
 | `ui/interaction/panels.test.ts` | Tìm mã, hỏi mã, phím tắt bố cục, menu chuột phải và số lần Workspace chạy lại khi gõ |
 | `ui/interaction/workspace.test.ts` | Mở worktree, đổi phiên, stage và commit, giao việc, lõi chạy lại, chỉ bằng phím |
+| `ui/endurance/run.ts` | Lệnh `prepare`, `app`, `run`; chạy từng vòng, ghi `log.jsonl` và `report.json` |
+| `ui/endurance/trial.ts` | Thư mục thử; mở, thoát và kill ứng dụng đóng gói hoặc lõi bản web |
+| `ui/endurance/page.ts` | Nói chuyện với lõi bản web như một trang, không cần trình duyệt |
+| `ui/endurance/machine.ts` | Đọc tiến trình, tệp đang mở và Desk nào đang nối tới tiến trình giữ phiên |
+| `ui/endurance/ledger.ts` | Kiểm dòng đếm, phần đã gõ và tổng agent trả lời; không đụng tới máy |
+| `ui/endurance/ledger.test.ts` | Mất dòng, gõ trùng, trả lời sai tổng và thứ tự các kiểu vòng |
 | `ui/setiIcons.mjs` | Tạo lại `icons.json` từ bản tải về của `jesseweed/seti-ui`; bản đang dùng ở commit `2d6c5e68` |
 | `ui/preview.mjs` | Chạy bản xem trên trình duyệt ở `127.0.0.1` từ `target/ui-preview/`, tự tải lại khi sửa mã |
 | `ui/preview/main.ts` | Gắn Desk giả rồi nạp giao diện thật |
