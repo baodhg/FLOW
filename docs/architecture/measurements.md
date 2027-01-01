@@ -384,7 +384,7 @@ Bảng này ghi giới hạn đang có và phạm vi đo cho #365. Trần nội 
 
 ### Dò bản ghi Claude với năm phiên tổng hợp
 
-Người dùng chốt hai trần dò theo REQ-055. Một vòng dò giữ tối đa năm con trỏ thư mục đồng thời. Mỗi phiên có tối đa 256 mục trong một lượt, tiến độ được giữ qua nhịp kế tiếp. Phiên ít được dò gần đây được xét trước. Phiên rời danh sách, đổi định danh hoặc kết thúc dò thì giải phóng con trỏ. Điều kiện vượt tải thể hiện qua trạng thái chưa xác nhận. Lỗi duyệt mục được trả về và lượt sau thử lại. Các lần mở thư mục, kể cả thư mục rỗng, có trần riêng 1.280 lần mỗi nhịp. Thứ tự dùng ngân sách đọc nội dung giữ theo lượt đọc byte trước đó.
+Người dùng chốt hai trần dò theo REQ-055. Một vòng dò giữ tối đa năm con trỏ thư mục đồng thời. Mỗi phiên có tối đa 256 mục trong một lượt, tiến độ được giữ qua nhịp kế tiếp. Phiên ít được dò gần đây được xét trước. Mỗi phiên đã có bản ghi được chừa một phép kiểm trong trần, nên các phiên đang dò không làm nó mất xác nhận. Phiên rời danh sách, đổi định danh hoặc kết thúc dò thì giải phóng con trỏ. Điều kiện vượt tải thể hiện qua trạng thái chưa xác nhận. Lỗi duyệt mục được trả về và lượt sau thử lại. Các lần mở thư mục, kể cả thư mục rỗng, có trần riêng 1.280 lần mỗi nhịp. Thứ tự dùng ngân sách đọc nội dung giữ theo lượt đọc byte trước đó.
 
 Bộ đếm tính mục do trình duyệt thư mục trả về và phép kiểm đường dẫn bản ghi. Việc đọc tệp nhận diện tiến trình, đọc nội dung và cơ chế dò của Codex/Antigravity có phạm vi riêng. Số descriptor lấy mẫu giữa các nhịp, không quan sát mức đỉnh bên trong lời gọi hệ thống.
 
