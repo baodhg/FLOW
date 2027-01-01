@@ -5,7 +5,6 @@ import { diskSize, joined, memorySize, percent, totalSize, transferRate } from "
 import type { Quantity } from "../format";
 import { LiveChart } from "../kit/LiveChart";
 import { useReorder } from "../kit/motion";
-import { RollingNumber } from "../kit/RollingNumber";
 import { TrendChart } from "../kit/TrendChart";
 import type { TrendArea } from "../kit/TrendChart";
 import type { Series } from "../kit/trend";
@@ -14,7 +13,8 @@ import { useConnection, useResourceApps, useResourceDevice } from "./useResource
 import { currentLocale, labels, t } from "../language";
 
 export type ResourceMetric = Metric | "swap" | "gpu";
-type Chart = (label: string, areas: TrendArea[], range: [number, number], limitLabel: string, cadence?: number) => ReactNode;
+type Limits = string | [high: string, low: string];
+type Chart = (label: string, areas: TrendArea[], range: [number, number], limits: Limits, cadence?: number) => ReactNode;
 
 export const SLOTS = 60;
 export const MISSING = "—";
@@ -49,6 +49,8 @@ export function latest<T>(samples: ResourceSample[], sample: ResourceSample, par
 
 export const METRIC_LABELS: Record<ResourceMetric, string> = { cpu: "CPU", memory: "RAM", swap: "Swap", gpu: "GPU", get disk() { return t("disk"); }, get network() { return t("network"); } };
 
+export const panelTitle = (metric: Metric) => (metric === "disk" ? "SSD" : METRIC_LABELS[metric]);
+
 export function metricValues(samples: ResourceSample[]): Record<ResourceMetric, string> {
   const now = samples.at(-1);
   const memory = now?.memory;
@@ -73,8 +75,9 @@ export function ResourceDetails({ metric, data, isLive = false }: { metric: Reso
   const newest = samples.at(-1)!.age_seconds;
   const ages = samples.map(({ age_seconds }) => age_seconds - newest);
   const pointLabel = selected === null || index === samples.length - 1 ? t("nowResourceDetails") : ageText(ages[index]!, data.newest_at);
-  const chart: Chart = (label, areas, range, limitLabel, cadence = data.interval_seconds) =>
-    isLive ? (
+  const chart: Chart = (label, areas, range, limits, cadence = data.interval_seconds) => {
+    const [limitLabel, lowLabel] = typeof limits === "string" ? [limits] : limits;
+    return isLive ? (
       <LiveChart
         label={label}
         areas={areas}
@@ -84,6 +87,7 @@ export function ResourceDetails({ metric, data, isLive = false }: { metric: Reso
         span={data.span_seconds}
         step={Math.max(cadence, data.step_seconds)}
         limitLabel={limitLabel}
+        lowLabel={lowLabel}
         startLabel={SPAN_STARTS[data.span_seconds] ?? ""}
         stepLabel={data.step_seconds > data.interval_seconds ? t("durationAverage", { duration: durationText(data.step_seconds) }) : undefined}
         pointLabel={pointLabel}
@@ -97,12 +101,14 @@ export function ResourceDetails({ metric, data, isLive = false }: { metric: Reso
         range={range}
         slots={SLOTS}
         limitLabel={limitLabel}
+        lowLabel={lowLabel}
         startLabel={t("countSecondsAgoResourceDetails", { count: (SLOTS - 1) * data.interval_seconds })}
         pointLabel={pointLabel}
         selected={selected}
         onSelect={(next) => setSelectedAge(next === null ? null : samples.length - 1 - next)}
       />
     );
+  };
 
   if (metric === "cpu") return <CpuDetails data={data} sample={sample} chart={chart} />;
   if (metric === "memory") return <MemoryDetails data={data} sample={sample} chart={chart} hasSwap={!isLive} />;
@@ -315,9 +321,10 @@ interface FlowRate {
 }
 
 function Flow({ labels, title, rates, now, chart, cadence }: { labels: [string, string]; title: string; rates: (FlowRate | null)[]; now: FlowRate | null; chart: Chart; cadence?: number }) {
-  const up = rates.map((rate) => rate?.up ?? null);
-  const down = rates.map((rate) => (rate ? -rate.down : null));
-  const peak = Math.max(1000, ...rates.flatMap((rate) => (rate ? [rate.up, rate.down] : [])));
+  const peak = (side: keyof FlowRate) => Math.max(1000, ...rates.map((rate) => rate?.[side] ?? 0));
+  const [upPeak, downPeak] = [peak("up"), peak("down")];
+  const up = rates.map((rate) => (rate ? rate.up / upPeak : null));
+  const down = rates.map((rate) => (rate ? -rate.down / downPeak : null));
   return (
     <>
       <header className="resource-pair">
@@ -337,8 +344,8 @@ function Flow({ labels, title, rates, now, chart, cadence }: { labels: [string, 
           { from: zeros(up), to: up, tone: "strong" },
           { from: zeros(down), to: down, tone: "soft" },
         ],
-        [-peak, peak],
-        `±${joined(transferRate(peak))}`,
+        [-1, 1],
+        [joined(transferRate(upPeak)), joined(transferRate(downPeak))],
         cadence,
       )}
     </>
@@ -367,7 +374,7 @@ function linkRows(link: ResourceDevice["link"] | undefined): Row[] {
     [t("networkInterface"), link ? (link.port ? `${link.port} (${link.interface})` : link.interface) : undefined],
     [t("linkState"), state],
     [t("hardwareAddress"), link?.hardware_address ?? undefined, link?.is_hardware_address_hidden ? t("hardwareAddressHidden") : undefined],
-    ...addresses.map((address): Row => [t("localAddress"), address]),
+    ...addresses.map((address): Row => [address?.includes(":") ? "IPv6" : t("localAddress"), address]),
   ];
 }
 
@@ -421,7 +428,7 @@ function PressureLevel({ pressure, share = null }: { pressure: Resources["pressu
 function Big({ quantity, suffix }: { quantity?: Quantity; suffix?: string }) {
   return (
     <strong className="resource-big">
-      {quantity ? <RollingNumber value={quantity.value} /> : MISSING}
+      {quantity ? quantity.value : MISSING}
       {quantity && <small>{suffix ?? quantity.unit}</small>}
     </strong>
   );
@@ -461,7 +468,7 @@ function Apps({ metric, unit, format }: { metric: Metric; unit: string; format: 
           <span>{unit}</span>
         )}
       </div>
-      <div className="resource-list" ref={list}>
+      <div className="resource-list" data-rates={metric === "network" || metric === "disk" || undefined} ref={list}>
         {!data || data.measuring ? (
           <p className="fl-note">{t("measuring")}</p>
         ) : data.apps.length === 0 ? (

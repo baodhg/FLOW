@@ -13,6 +13,7 @@ interface Screens {
   ResourceDetails: unknown;
   ConnectionDetails: unknown;
   LinkDetails: unknown;
+  panelTitle: (metric: string) => string;
   totalSize: (bytes: number) => string;
 }
 
@@ -23,7 +24,7 @@ const { outputFiles } = buildSync({
   export { createElement } from "react";
   export { renderToStaticMarkup } from "react-dom/server.edge";
   export { ResourceCard, ResourceChips } from "./ResourceStrip";
-  export { ConnectionDetails, LinkDetails, ResourceDetails } from "./ResourceDetails";
+  export { ConnectionDetails, LinkDetails, panelTitle, ResourceDetails } from "./ResourceDetails";
   export { totalSize } from "../format";
 `,
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -203,4 +204,37 @@ test("đo kết nối phân biệt có phản hồi, mất phản hồi và lỗ
   assert.match(drawn(null), /Không phản hồi/);
   assert.equal(drawn(null).match(/data-lost/g)?.length, 1);
   assert.match(drawn(null, "ping failed"), /Internet<\/dt><dd>—[\s\S]*ping failed/);
+});
+
+test("số lớn đổi ngay, không có hiệu ứng lật che mất số", () => {
+  const data = { ...measured([sample(2, 10, 10), sample(0, 20, 10)]), current: sample(0, 73, null) };
+  const markup = draw(screens.ResourceDetails, { metric: "cpu", data });
+  assert.match(markup, /class="resource-big">73</);
+  assert.doesNotMatch(markup, /fl-roll/);
+});
+
+test("địa chỉ IPv6 ghi đúng là IPv6, không ghi là IP nội bộ", () => {
+  const link = { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: null, addresses: ["192.0.2.7", "2001:db8::1"], received: 1, sent: 1 };
+  const markup = draw(screens.LinkDetails, { link });
+  assert.match(markup, /IP nội bộ<\/dt><dd>192\.0\.2\.7/);
+  assert.match(markup, /IPv6<\/dt><dd>2001:db8::1/);
+});
+
+test("tải lên và tải xuống mỗi bên một thang, thang của bên nào ghi ở bên đó", () => {
+  const samples = [4, 2, 0].map((age) => ({ ...sample(age, 10, null), network: { sent: age === 2 ? 284_000 : 142_000, received: age === 2 ? 3_200_000 : 0 } }));
+  for (const isLive of [false, true]) {
+    const markup = draw(screens.ResourceDetails, { metric: "network", data: measured(samples), isLive });
+    assert.match(markup, />284 KB\/s<\/span><span data-limit="low">3,2 MB\/s</);
+    assert.doesNotMatch(markup, /±/);
+  }
+  const top = (sent: number, received: number) => {
+    const rates = samples.map((point) => ({ ...point, network: { sent: point.network.sent, received: point.network.received * received / 1000 + sent } }));
+    return /<path d="([^"]+)" data-tone="strong"/.exec(draw(screens.ResourceDetails, { metric: "network", data: measured(rates) }))![1];
+  };
+  assert.equal(top(0, 1), top(0, 1000));
+});
+
+test("bảng trên thanh menu gọi ổ đĩa là SSD như mục đã bấm", () => {
+  assert.equal(screens.panelTitle("disk"), "SSD");
+  assert.equal(screens.panelTitle("network"), "Mạng");
 });

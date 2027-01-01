@@ -14,13 +14,14 @@ interface TrendChartProps {
   range: [number, number];
   slots: number;
   limitLabel: string;
+  lowLabel?: string;
   startLabel: string;
   pointLabel: string;
   selected: number | null;
   onSelect: (index: number | null) => void;
 }
 
-export function TrendChart({ label, areas, range, slots, limitLabel, startLabel, pointLabel, selected, onSelect }: TrendChartProps) {
+export function TrendChart({ label, areas, range, slots, limitLabel, lowLabel, startLabel, pointLabel, selected, onSelect }: TrendChartProps) {
   const [low, high] = range;
   const length = areas[0]?.to.length ?? 0;
   const y = (value: number) => CHART_HEIGHT - 2 - ((value - low) / (high - low)) * (CHART_HEIGHT - 6);
@@ -39,6 +40,7 @@ export function TrendChart({ label, areas, range, slots, limitLabel, startLabel,
           {selected !== null && <line data-cursor="" x1={xOf(selected, length, slots)} x2={xOf(selected, length, slots)} y1={0} y2={CHART_HEIGHT} />}
         </svg>
         <span>{limitLabel}</span>
+        {lowLabel && <span data-limit="low">{lowLabel}</span>}
       </div>
       <figcaption>
         <span>{startLabel}</span>

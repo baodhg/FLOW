@@ -20,7 +20,7 @@ export function fileSize(bytes: number): Quantity {
 
 export function memorySize(bytes: number): Quantity {
   const mebibytes = bytes / 1024 ** 2;
-  if (Math.round(mebibytes) < 1024) return { value: decimal(mebibytes, 0), unit: "MB" };
+  if (Math.round(mebibytes) < 1000) return { value: decimal(mebibytes, 0), unit: "MB" };
   return { value: decimal(mebibytes / 1024, 1), unit: "GB" };
 }
 
