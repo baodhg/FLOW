@@ -2,7 +2,7 @@ use crate::edit_event::{self, Action, Actions, valid_id};
 pub use crate::edit_event::{EditEvent, FilePatch, Phase};
 use crate::edit_event::{MAX_BYTES, MAX_EVENTS};
 use crate::impact::{
-    Change, EditReceipt, Failure, Journal, MAX_RETAINED, Operation, Target, safe_lines,
+    Change, Edit, EditReceipt, Failure, Journal, MAX_RETAINED, Operation, Target, safe_lines,
     validate_target,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,11 +11,21 @@ use std::path::{Component, Path, PathBuf};
 mod tool;
 pub use tool::{TextChange, ToolEdit};
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Pending {
     patches: BTreeMap<String, (Action, String)>,
     input: Option<TextChange>,
 }
+
+struct Item<'a> {
+    thread: &'a str,
+    turn: &'a str,
+    id: &'a str,
+    tree: u64,
+    work: Pending,
+}
+
+type Snapshots<'a> = BTreeMap<&'a str, String>;
 
 #[derive(Clone)]
 struct File {
@@ -426,9 +436,9 @@ impl LiveImpact {
     fn handle(
         &mut self,
         event: EditEvent<'_>,
-        mut actions: Actions,
+        actions: Actions,
         input: Option<TextChange>,
-        mut read: impl FnMut(u64, &str) -> Result<Option<String>, Failure>,
+        read: impl FnMut(u64, &str) -> Result<Option<String>, Failure>,
     ) -> Result<usize, Failure> {
         let (thread, turn, phase) = match &event {
             EditEvent::Turn {
@@ -446,47 +456,57 @@ impl LiveImpact {
         if !valid_id(thread) || !valid_id(turn) {
             return Err(Failure::Identity);
         }
-        let state = self.sessions.get_mut(thread).ok_or(Failure::Identity)?;
-        let EditEvent::Files {
-            item: item_id,
-            files,
-            ..
-        } = event
-        else {
-            if !state.pending.is_empty() {
-                return Err(Failure::Incomplete);
-            }
-            if phase == Phase::Start {
-                if state.active.is_some() || state.turns.contains(turn) {
-                    return Err(Failure::Duplicate);
-                }
-                if self.turn_count >= MAX_EVENTS {
-                    return Err(Failure::Limit);
-                }
-                self.turn_count += 1;
-                state.turns.insert(turn.to_owned());
-                state.active = Some(turn.to_owned());
-            } else {
-                if state.active.as_deref() != Some(turn) {
-                    return Err(Failure::Identity);
-                }
-                state.active = None;
-            }
-            return Ok(0);
+        let EditEvent::Files { item, files, .. } = event else {
+            return self.turn(thread, turn, phase).map(|()| 0);
         };
-        if state.active.as_deref() != Some(turn) {
-            return Err(Failure::Identity);
+        let item = self.item((thread, turn, item), &files, actions, input)?;
+        match phase {
+            Phase::Start => self.begin(item).map(|()| 0),
+            Phase::Finish => self.finish(item, &files, read),
         }
-        if !valid_id(item_id) {
+    }
+
+    fn turn(&mut self, thread: &str, turn: &str, phase: Phase) -> Result<(), Failure> {
+        let state = self.sessions.get_mut(thread).ok_or(Failure::Identity)?;
+        if !state.pending.is_empty() {
+            return Err(Failure::Incomplete);
+        }
+        if phase == Phase::Finish {
+            if state.active.as_deref() != Some(turn) {
+                return Err(Failure::Identity);
+            }
+            state.active = None;
+            return Ok(());
+        }
+        if state.active.is_some() || state.turns.contains(turn) {
+            return Err(Failure::Duplicate);
+        }
+        if self.turn_count >= MAX_EVENTS {
+            return Err(Failure::Limit);
+        }
+        self.turn_count += 1;
+        state.turns.insert(turn.to_owned());
+        state.active = Some(turn.to_owned());
+        Ok(())
+    }
+
+    fn item<'a>(
+        &self,
+        (thread, turn, id): (&'a str, &'a str, &'a str),
+        files: &[FilePatch<'_>],
+        mut actions: Actions,
+        input: Option<TextChange>,
+    ) -> Result<Item<'a>, Failure> {
+        let state = self.sessions.get(thread).ok_or(Failure::Identity)?;
+        if state.active.as_deref() != Some(turn) || !valid_id(id) {
             return Err(Failure::Identity);
         }
         if files.len() > MAX_EVENTS {
             return Err(Failure::Limit);
         }
         let mut patches = BTreeMap::new();
-        let mut bytes = input.as_ref().map_or(0, TextChange::bytes);
-        let mut budget = MAX_BYTES - thread.len() - turn.len() - item_id.len();
-        for &FilePatch { path, diff } in &files {
+        let mut budget = MAX_BYTES - thread.len() - turn.len() - id.len();
+        for &FilePatch { path, diff } in files {
             budget = budget
                 .checked_sub(path.len())
                 .and_then(|n| n.checked_sub(diff.len()))
@@ -498,7 +518,6 @@ impl LiveImpact {
             if self.files[path].present != action.before() {
                 return Err(Failure::Revision);
             }
-            bytes += diff.len() + path.len() + action.peer_bytes();
             if patches
                 .insert(path.to_owned(), (action, diff.to_owned()))
                 .is_some()
@@ -511,131 +530,90 @@ impl LiveImpact {
         if patches.keys().any(|path| self.files[path].tree != tree) {
             return Err(Failure::Identity);
         }
-        if phase == Phase::Start {
-            if state.pending.contains_key(item_id) {
-                return Err(Failure::Incomplete);
-            }
-            if self.sessions.values().any(|s| {
-                s.pending
-                    .values()
-                    .any(|set| set.patches.keys().any(|p| patches.contains_key(p)))
-            }) {
-                return Err(Failure::Unverified);
-            }
-            if self.pending_bytes + bytes > MAX_RETAINED {
-                return Err(Failure::Limit);
-            }
-            self.pending_bytes += bytes;
-            self.sessions
-                .get_mut(thread)
-                .ok_or(Failure::Identity)?
-                .pending
-                .insert(item_id.to_owned(), Pending { patches, input });
-            return Ok(0);
-        }
-        let pending = state.pending.remove(item_id).ok_or(Failure::Incomplete)?;
-        if pending.patches != patches || pending.input != input {
+        Ok(Item {
+            thread,
+            turn,
+            id,
+            tree,
+            work: Pending { patches, input },
+        })
+    }
+
+    fn begin(&mut self, item: Item<'_>) -> Result<(), Failure> {
+        let state = self.sessions.get(item.thread).ok_or(Failure::Identity)?;
+        if state.pending.contains_key(item.id) {
             return Err(Failure::Incomplete);
         }
-        self.pending_bytes -= bytes;
+        let mut running = self.sessions.values().flat_map(|s| s.pending.values());
+        if running.any(|set| {
+            set.patches
+                .keys()
+                .any(|path| item.work.patches.contains_key(path))
+        }) {
+            return Err(Failure::Unverified);
+        }
+        let bytes = item.work.bytes();
+        if self.pending_bytes + bytes > MAX_RETAINED {
+            return Err(Failure::Limit);
+        }
+        self.pending_bytes += bytes;
+        self.sessions
+            .get_mut(item.thread)
+            .ok_or(Failure::Identity)?
+            .pending
+            .insert(item.id.to_owned(), item.work);
+        Ok(())
+    }
+
+    fn finish(
+        &mut self,
+        item: Item<'_>,
+        files: &[FilePatch<'_>],
+        read: impl FnMut(u64, &str) -> Result<Option<String>, Failure>,
+    ) -> Result<usize, Failure> {
+        let state = self
+            .sessions
+            .get_mut(item.thread)
+            .ok_or(Failure::Identity)?;
+        let pending = state.pending.remove(item.id).ok_or(Failure::Incomplete)?;
+        if pending != item.work {
+            return Err(Failure::Incomplete);
+        }
+        self.pending_bytes -= pending.bytes();
         let operation = Operation {
             session: state.id,
             turn: state.turns.len() as u64,
             item: self.item_count + 1,
         };
-        let replaced: usize = patches.keys().map(|path| self.files[path].text.len()).sum();
-        let mut cost = self.retained - replaced;
-        let mut snapshots = BTreeMap::new();
-        for (path, (action, _)) in &patches {
-            let file = &self.files[path];
-            let snapshot = read(tree, &file.path)?;
-            if snapshot.is_some() != action.after() {
-                return Err(Failure::Revision);
-            }
-            let text = snapshot.unwrap_or_default();
-            if text.len() > MAX_BYTES || text.len() + cost > MAX_RETAINED {
-                return Err(Failure::Limit);
-            }
-            cost += text.len();
-            snapshots.insert(path.as_str(), text);
-        }
-        let mut batch = Vec::with_capacity(patches.len());
-        let mut lifecycle = BTreeMap::new();
-        for (path, (action, diff)) in &patches {
-            let file = &self.files[path];
-            let after = &snapshots[path.as_str()];
-            match action {
-                Action::Create if after != diff => return Err(Failure::Patch),
-                Action::Delete if file.text != *diff => return Err(Failure::Patch),
-                Action::MoveFrom(dest) => {
-                    let moved = snapshots.get(dest.as_str()).ok_or(Failure::Incomplete)?;
-                    let patch = diff
-                        .strip_suffix(&format!("\n\nMoved to: {dest}"))
-                        .ok_or(Failure::Patch)?;
-                    let old = safe_lines(&file.path, &file.text)?;
-                    let new = safe_lines(&self.files[dest].path, moved)?;
-                    let edits = if patch.is_empty() && moved == &file.text {
-                        Vec::new()
-                    } else {
-                        crate::impact_patch::verify(&old, &new, patch)?
-                    };
-                    let mut from = Vec::new();
-                    let mut to = Vec::new();
-                    for edit in edits {
-                        if !edit.old.is_empty() {
-                            from.push(crate::impact::Edit {
-                                old: edit.old,
-                                new: 0..0,
-                            });
-                        }
-                        if !edit.new.is_empty() {
-                            to.push(crate::impact::Edit {
-                                old: 0..0,
-                                new: edit.new,
-                            });
-                        }
-                    }
-                    lifecycle.insert(
-                        path.as_str(),
-                        (Action::MoveFrom(self.files[dest].path.clone()), from),
-                    );
-                    lifecycle.insert(dest.as_str(), (Action::MoveTo(file.path.clone()), to));
+        let patches = &item.work.patches;
+        let (snapshots, retained) = self.snapshots(&item, read)?;
+        let lifecycle = self.lifecycle(patches, &snapshots)?;
+        let batch: Vec<_> = snapshots
+            .iter()
+            .map(|(&path, after)| {
+                let file = &self.files[path];
+                Change {
+                    operation,
+                    target: Target {
+                        tree: item.tree,
+                        path: &file.path,
+                    },
+                    revision: file.version + 1,
+                    before: &file.text,
+                    after,
                 }
-                _ => {}
-            }
-            if matches!(action, Action::Create | Action::Delete) {
-                lifecycle.insert(
-                    path.as_str(),
-                    (
-                        action.clone(),
-                        vec![crate::impact::Edit {
-                            old: 0..file.text.lines().count(),
-                            new: 0..after.lines().count(),
-                        }],
-                    ),
-                );
-            }
-            batch.push(Change {
-                operation,
-                target: Target {
-                    tree,
-                    path: &file.path,
-                },
-                revision: file.version + 1,
-                before: &file.text,
-                after,
-            });
-        }
+            })
+            .collect();
         let receipt = EditReceipt {
-            thread,
-            turn,
-            item: item_id,
-            root: &self.roots[&tree],
+            thread: item.thread,
+            turn: item.turn,
+            item: item.id,
+            root: &self.roots[&item.tree],
         };
         self.journal
-            .record_batch(receipt, &batch, &files, lifecycle)?;
+            .record_batch(receipt, &batch, files, lifecycle)?;
         self.item_count += 1;
-        self.retained = cost;
+        self.retained = retained;
         for (path, text) in snapshots {
             if let Some(file) = self.files.get_mut(path) {
                 file.present = patches[path].0.after();
@@ -645,4 +623,92 @@ impl LiveImpact {
         }
         Ok(patches.len())
     }
+
+    fn snapshots<'a>(
+        &self,
+        item: &'a Item<'_>,
+        mut read: impl FnMut(u64, &str) -> Result<Option<String>, Failure>,
+    ) -> Result<(Snapshots<'a>, usize), Failure> {
+        let patches = &item.work.patches;
+        let replaced: usize = patches.keys().map(|path| self.files[path].text.len()).sum();
+        let mut retained = self.retained - replaced;
+        let mut snapshots = Snapshots::new();
+        for (path, (action, _)) in patches {
+            let snapshot = read(item.tree, &self.files[path].path)?;
+            if snapshot.is_some() != action.after() {
+                return Err(Failure::Revision);
+            }
+            let text = snapshot.unwrap_or_default();
+            if text.len() > MAX_BYTES || text.len() + retained > MAX_RETAINED {
+                return Err(Failure::Limit);
+            }
+            retained += text.len();
+            snapshots.insert(path, text);
+        }
+        Ok((snapshots, retained))
+    }
+
+    fn lifecycle<'a>(
+        &self,
+        patches: &'a BTreeMap<String, (Action, String)>,
+        snapshots: &Snapshots<'_>,
+    ) -> Result<BTreeMap<&'a str, (Action, Vec<Edit>)>, Failure> {
+        let mut lifecycle = BTreeMap::new();
+        for (path, (action, diff)) in patches {
+            let file = &self.files[path];
+            let after = &snapshots[path.as_str()];
+            match action {
+                Action::Create if after != diff => return Err(Failure::Patch),
+                Action::Delete if file.text != *diff => return Err(Failure::Patch),
+                Action::Create | Action::Delete => {
+                    let whole = Edit {
+                        old: 0..file.text.lines().count(),
+                        new: 0..after.lines().count(),
+                    };
+                    lifecycle.insert(path.as_str(), (action.clone(), vec![whole]));
+                }
+                Action::MoveFrom(dest) => {
+                    let moved = snapshots.get(dest.as_str()).ok_or(Failure::Incomplete)?;
+                    let target = &self.files[dest].path;
+                    let (from, to) = moved_lines(file, (dest, target, moved), diff)?;
+                    lifecycle.insert(path.as_str(), (Action::MoveFrom(target.clone()), from));
+                    lifecycle.insert(dest.as_str(), (Action::MoveTo(file.path.clone()), to));
+                }
+                _ => {}
+            }
+        }
+        Ok(lifecycle)
+    }
+}
+
+fn moved_lines(
+    file: &File,
+    (dest, target, moved): (&str, &str, &str),
+    diff: &str,
+) -> Result<(Vec<Edit>, Vec<Edit>), Failure> {
+    let patch = diff
+        .strip_suffix(&format!("\n\nMoved to: {dest}"))
+        .ok_or(Failure::Patch)?;
+    let old = safe_lines(&file.path, &file.text)?;
+    let new = safe_lines(target, moved)?;
+    if patch.is_empty() && moved == file.text {
+        return Ok(Default::default());
+    }
+    let edits = crate::impact_patch::verify(&old, &new, patch)?;
+    let removed = edits.iter().filter(|edit| !edit.old.is_empty());
+    let added = edits.iter().filter(|edit| !edit.new.is_empty());
+    Ok((
+        removed
+            .map(|edit| Edit {
+                old: edit.old.clone(),
+                new: 0..0,
+            })
+            .collect(),
+        added
+            .map(|edit| Edit {
+                old: 0..0,
+                new: edit.new.clone(),
+            })
+            .collect(),
+    ))
 }
