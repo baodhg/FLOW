@@ -1023,6 +1023,7 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `Link.is_active` | đúng, sai hoặc null | Giao diện đang nối; null khi macOS không báo |
 | `Link.hardware_address` | chuỗi hoặc null | Địa chỉ MAC; null khi macOS che hoặc giao diện không có |
 | `Link.is_hardware_address_hidden` | đúng hoặc sai | Đúng khi macOS che địa chỉ MAC với FLOW |
+| `Link.factory_address` | chuỗi hoặc null | Địa chỉ MAC gốc của cổng mạng; có thể khác địa chỉ đang dùng vì Wi-Fi dùng địa chỉ riêng |
 | `Link.addresses` | danh sách chuỗi | IP nội bộ, bỏ địa chỉ tạm và địa chỉ liên kết |
 | `Link.received` | số nguyên hoặc null | Byte nhận từ lúc bật máy |
 | `Link.sent` | số nguyên hoặc null | Byte gửi từ lúc bật máy |

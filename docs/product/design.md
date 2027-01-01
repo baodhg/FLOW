@@ -358,7 +358,7 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Bảng ở th
 - Ba cụm nhân nằm gọn trong lề bảng.
 - Đầu bảng RAM chỉ có số đang dùng trên tổng và phần trăm; áp lực, mức áp lực và Swap là ba ô dưới phần cấu tạo. RAM đầy mà macOS báo bình thường thì không tô cảnh báo, vì macOS dùng RAM trống làm bộ đệm.
 - Khi thanh menu hết chỗ, macOS không xếp thêm mục mới, kể cả trong phần "»"; mục của FLOW có thể không hiện cho tới khi bớt mục khác.
-- SSD ghi phần trăm đã dùng, tên trên thanh menu và tên bảng đều là SSD. Bảng SSD có tổng đã đọc và ghi từ lúc bật máy, nhiệt độ và tình trạng. Bảng Mạng ghi mỗi thông tin kết nối một hàng, chữ chọn được để chép. macOS che địa chỉ MAC với ứng dụng thì hiện dấu gạch kèm lý do khi rê chuột, không hiện địa chỉ giả. Internet, độ trễ, độ biến thiên và 90 ô lịch sử chỉ có khi bật đo kết nối; chưa bật thì ghi "Chưa đo".
+- SSD ghi phần trăm đã dùng, tên trên thanh menu và tên bảng đều là SSD. Bảng SSD có tổng đã đọc và ghi từ lúc bật máy, nhiệt độ và tình trạng. Bảng Mạng ghi mỗi thông tin kết nối một hàng, chữ chọn được để chép. macOS che địa chỉ MAC đang dùng với ứng dụng thì hiện địa chỉ gốc của máy dưới nhãn "MAC gốc của máy", kèm lý do khi rê chuột; không có địa chỉ gốc thì hiện dấu gạch. Không hiện địa chỉ giả. Internet, độ trễ, độ biến thiên và 90 ô lịch sử chỉ có khi bật đo kết nối; chưa bật thì ghi "Chưa đo".
 - Tiến trình gộp theo ứng dụng, dải nền sau tên cho biết tỉ lệ so với ứng dụng đứng đầu. Bấm để xem tiến trình con. Danh sách bị cắt thì ghi số đang hiện trên tổng số.
 
 ### Cài đặt
