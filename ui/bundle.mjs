@@ -1,5 +1,9 @@
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { xtermWithFrozenPrototype } from "./frozenPrototype.mjs";
+import { requireNode } from "./nodeVersion.mjs";
+
+requireNode();
 
 export const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -15,3 +19,10 @@ export const page = {
   assetNames: "fonts/[name]",
   plugins: [xtermWithFrozenPrototype],
 };
+
+export async function webPage(out) {
+  await rm(out, { recursive: true, force: true });
+  await mkdir(out, { recursive: true });
+  await writeFile(`${out}/index.html`, (await readFile(at("index.html"), "utf8")).replace("<script ", '<script type="module" src="bridge.js"></script>\n    <script '));
+  return { ...page, entryPoints: { ...page.entryPoints, bridge: "web/bridge.ts" }, outdir: out, sourcemap: true, logLevel: "warning" };
+}

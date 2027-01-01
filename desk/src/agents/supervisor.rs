@@ -15,9 +15,11 @@ use crate::agent_hooks::{
     HookConfiguration, HookCursor, HookStore, claude_hook_installed, hook_time_ms,
 };
 use crate::agent_launch::{AgentDefinition, Family, Launch, Permission};
-use crate::agent_sandbox::{self, AgentSandbox, SANDBOX_PROGRAM, TemporaryFolder};
+use crate::agent_sandbox::{self, AgentSandbox, SANDBOX_PROGRAM, Shut, TemporaryFolder};
+use crate::closed_paths::ClosedPaths;
 use crate::file_changes::AgentRun;
 use crate::mcp_delivery::SessionFile;
+use crate::settings::SettingsFile;
 use crate::terminal_config::described;
 use crate::worktree_command::{WorktreeCommand, WorktreeCommandInfo};
 
@@ -178,7 +180,7 @@ impl Start<'_> {
         &self,
         hook_state: &Path,
         sandbox_program: &Path,
-        host_folder: Option<&Path>,
+        shut: &Shut<'_>,
     ) -> Result<(TerminalConfig, TemporaryFolder)> {
         require(self.definition.enabled, ErrorCode::InvalidArgument, || {
             "agent is disabled in settings".to_owned()
@@ -195,7 +197,7 @@ impl Start<'_> {
             &self.place.folder,
             &self.place.run_in,
             hook_state,
-            host_folder,
+            shut,
         )?;
         let config = self
             .launch
@@ -430,7 +432,13 @@ impl AgentSupervisor {
             )
             .caused_by(error)
         })?;
-        start.confined(&self.hook_state, &self.sandbox_program, host_folder)
+        let settings = SettingsFile::new(self.hook_state.with_file_name("settings.json"));
+        let paths = ClosedPaths::read(&settings)?;
+        let shut = Shut {
+            host_folder,
+            paths: &paths,
+        };
+        start.confined(&self.hook_state, &self.sandbox_program, &shut)
     }
 
     pub(crate) fn hold(&self, start: Start<'_>) -> Result<(u64, TerminalConfig)> {

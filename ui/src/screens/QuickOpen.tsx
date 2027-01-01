@@ -16,6 +16,7 @@ import { SKIP_LABELS } from "./skipLabels";
 import { useFileLists } from "./useFileLists";
 import type { Answer } from "./useReview";
 import { byRepository, pendingIn, placeLabel } from "./worktrees";
+import { focusFirst, focusTab } from "./focusTab";
 import { t } from "../language";
 
 const LIMIT = 50;
@@ -201,13 +202,7 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
     setScope("here");
     setOpen(true);
   };
-  const focusFirst = (candidates: (HTMLElement | null | undefined)[]) => candidates.find((element) => element && element !== document.body && element.isConnected && element.offsetParent)?.focus();
   const focusBack = () => focusFirst([returnFocus.current, trigger.current, trigger.current?.closest(".fl-root")?.querySelector<HTMLElement>(".fl-sidebar-toggle")]);
-  const focusTab = () => {
-    const page = trigger.current?.closest(".fl-root");
-    const group = page?.querySelector(".ws-group[data-active]") ?? page?.querySelector(".ws-group");
-    focusFirst([group?.querySelector<HTMLElement>(".xterm-helper-textarea, .cs-file-view"), group?.querySelector<HTMLElement>(".ws-tab-current [role=tab]"), trigger.current]);
-  };
   useLayoutEffect(() => {
     if (open) grow(anchor);
   }, [open]);
@@ -223,12 +218,12 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
   const hide = () => close(focusBack);
   const run = (item: Item | undefined) => {
     if (!item || item.reason !== undefined || closing.current) return;
+    if (isCommands && !item.isMore) focusBack();
     item.run();
     if (item.isMore) return;
     close(() => {
       if (document.activeElement && document.activeElement !== document.body) return;
-      if (isCommands) focusBack();
-      else focusTab();
+      focusTab(trigger.current?.closest(".fl-root"), trigger.current);
     });
   };
 
@@ -241,8 +236,8 @@ export function QuickOpen({ root, commands, tabs, current, face, isWaiting, list
       const wantsCommands = key === "k" || event.shiftKey;
       const start = wantsCommands ? ">" : "";
       if (!open) return show(start);
-      if (wantsCommands !== isCommands) search(start);
-      else if (!closing.current) return hide();
+      if (wantsCommands === isCommands && !closing.current) return hide();
+      search(start);
       if (closing.current) reopen();
     };
     window.addEventListener("keydown", onShortcut);

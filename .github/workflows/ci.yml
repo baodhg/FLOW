@@ -22,8 +22,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
-      - run: rustup default stable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+      - run: rustup toolchain install
+      - run: rustc --version && node --version
+      - run: |
+          lowest=$(sed -n 's/^rust-version = "\(.*\)"$/\1.0/p' Cargo.toml)
+          rustup toolchain install "$lowest" --profile minimal
+          cargo "+$lowest" check --locked -p flow-local -p flow-terminal
       - run: cargo fmt --all --check
       - run: cargo clippy --locked -p flow-local -p flow-terminal --all-targets -- -D warnings
       - run: cargo test --locked -p flow-local -p flow-terminal
@@ -42,8 +49,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
-      - run: rustup default stable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+      - run: rustup toolchain install
+      - run: rustc --version && node --version
       - run: npm ci
         working-directory: ui
       - run: npm run typecheck

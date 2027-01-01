@@ -1,6 +1,7 @@
 use crate::impact::{Failure, MAX_RETAINED, Scope, Target};
 use crate::live_impact::LiveImpact;
 use flow_local::git::checked_out_branch;
+use flow_local::landed_commits::LandedFile;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,6 +62,7 @@ struct Joined {
     tip: String,
     heads: Vec<String>,
     commits: Vec<String>,
+    landed: BTreeMap<String, BTreeMap<String, LandedFile>>,
     texts: BTreeMap<(String, String), String>,
 }
 

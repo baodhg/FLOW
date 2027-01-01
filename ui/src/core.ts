@@ -260,6 +260,11 @@ export interface InboxSettings extends Record<Exclude<InboxKind, "release">, boo
   muted_worktrees: string[];
 }
 
+export interface ClosedPaths {
+  closed: { path: string; is_default: boolean }[];
+  opened: string[];
+}
+
 export type AgentPlace = { kind: "new_worktree"; name: string; base: string } | { kind: "here" };
 
 export interface FolderEntry {
@@ -734,7 +739,7 @@ export type Metric = "cpu" | "memory" | "disk" | "network";
 export interface ResourceDevice {
   processor_temperature: number | null;
   drive: { name: string | null; read: number | null; written: number | null; temperature: number | null; health: number | null; is_verified: boolean | null } | null;
-  link: { interface: string; port: string | null; is_active: boolean | null; hardware_address: string | null; is_hardware_address_hidden: boolean; addresses: string[]; received: number | null; sent: number | null } | null;
+  link: { interface: string; port: string | null; is_active: boolean | null; hardware_address: string | null; is_hardware_address_hidden: boolean; factory_address: string | null; addresses: string[]; received: number | null; sent: number | null } | null;
 }
 
 export interface Connection {
@@ -819,6 +824,9 @@ interface Commands extends McpCommands, UsageCommands {
   set_agent_hook: { input: { agent: AgentHookStatus["agent"]; installed: boolean }; output: AgentHookStatus[] };
   refresh_agent_models: { input: { name: string }; output: AgentList };
   set_agent_enabled: { input: { name: string; enabled: boolean }; output: AgentList };
+  read_closed_paths: { input: undefined; output: ClosedPaths };
+  close_path_to_agents: { input: { path: string }; output: ClosedPaths };
+  open_path_to_agents: { input: { path: string }; output: ClosedPaths };
   save_agent_launch: { input: { change: AgentChange }; output: AgentList };
   worktree_directory: { input: undefined; output: string | null };
   choose_worktree_directory: { input: undefined; output: string | null };
@@ -995,6 +1003,9 @@ export const listAgentHooks = (versions: boolean) => call("list_agent_hooks", { 
 export const setAgentHook = (agent: AgentHookStatus["agent"], installed: boolean) => call("set_agent_hook", { agent, installed });
 export const refreshAgentModels = (name: string) => call("refresh_agent_models", { name });
 export const setAgentEnabled = (name: string, enabled: boolean) => call("set_agent_enabled", { name, enabled });
+export const readClosedPaths = () => call("read_closed_paths");
+export const closePathToAgents = (path: string) => call("close_path_to_agents", { path });
+export const openPathToAgents = (path: string) => call("open_path_to_agents", { path });
 export const saveAgentLaunch = (change: AgentChange) => call("save_agent_launch", { change });
 export const worktreeDirectory = () => call("worktree_directory");
 export const chooseWorktreeDirectory = () => call("choose_worktree_directory");

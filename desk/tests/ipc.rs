@@ -301,6 +301,31 @@ fn lệnh_lưu_cách_chạy_agent_chỉ_ghi_sau_khi_người_dùng_xác_nhận()
 }
 
 #[test]
+fn thêm_nơi_khoá_không_hỏi_còn_mở_cho_agent_đọc_thì_phải_đồng_ý() {
+    let agrees = Arc::new(AtomicBool::new(false));
+    let answers = Arc::clone(&agrees);
+    let desk = Desk::asking(
+        None,
+        Confirmation::by(move |_, _| answers.load(Ordering::Relaxed)),
+    );
+    let call = |command, path| desk.call(command, json!({ "path": path }));
+    let added = call("close_path_to_agents", "~/clients").unwrap();
+    assert!(
+        added["closed"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({"path": "clients", "is_default": false}))
+    );
+    assert!(call("open_path_to_agents", ".ssh").is_err());
+    assert_eq!(desk.call("read_closed_paths", json!({})).unwrap(), added);
+    agrees.store(true, Ordering::Relaxed);
+    assert_eq!(
+        call("open_path_to_agents", ".ssh").unwrap()["opened"],
+        json!([".ssh"])
+    );
+}
+
+#[test]
 fn hộp_xác_nhận_gắn_vào_cửa_sổ_và_phím_enter_không_lưu() {
     let shown = Arc::new(Mutex::new(String::new()));
     let seen = Arc::clone(&shown);

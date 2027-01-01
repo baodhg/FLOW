@@ -65,6 +65,15 @@ impl Desk {
                                 seen.entry((path.to_owned(), head.to_owned()))
                                     .or_insert_with(Instant::now);
                             }
+                            for file in tree["files"].as_array().into_iter().flatten() {
+                                let (Some(path), Some(file)) =
+                                    (tree["worktree"].as_str(), file["path"].as_str())
+                                else {
+                                    continue;
+                                };
+                                seen.entry((path.to_owned(), file.to_owned()))
+                                    .or_insert_with(Instant::now);
+                            }
                         }
                     }
                     page.1.push(value)
@@ -1705,6 +1714,115 @@ fn đo_độ_trễ_nhận_commit_trên_nhiều_worktree() {
     let idle_calls = measured_calls(&trace[idle..active], 0).unwrap();
     let active_calls = measured_calls(&trace[active..end], count * 12).unwrap();
     eprintln!("idle_calls={idle_calls} active_calls={active_calls}");
+}
+
+#[cfg(test)]
+fn processor_time() -> Duration {
+    use nix::sys::resource::{UsageWho, getrusage};
+    [UsageWho::RUSAGE_SELF, UsageWho::RUSAGE_CHILDREN]
+        .into_iter()
+        .map(|who| {
+            let usage = getrusage(who).unwrap();
+            [usage.user_time(), usage.system_time()]
+                .into_iter()
+                .map(|time| Duration::new(time.tv_sec() as u64, time.tv_usec() as u32 * 1_000))
+                .sum::<Duration>()
+        })
+        .sum()
+}
+
+#[cfg(test)]
+fn resident_kib() -> u64 {
+    let output = Command::new("/bin/ps")
+        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+        .output()
+        .unwrap();
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+#[cfg(test)]
+fn open_descriptors() -> usize {
+    fs::read_dir("/dev/fd").unwrap().count()
+}
+
+#[test]
+#[ignore = "edits files in up to sixteen worktrees for about a minute"]
+fn đo_trạng_thái_và_diff_khi_nhiều_cây_cùng_sửa() {
+    const ROUNDS: u64 = 6;
+    for count in [1, 4, 8, 16] {
+        let bench = Bench::new();
+        let desk = bench.watched();
+        let sessions: Vec<_> = (0..count)
+            .map(|index| {
+                let name = format!("bench-{index}");
+                let place = json!({ "kind": "new_worktree", "name": name, "base": "main" });
+                let session = desk.start_agent(".", place);
+                let path = format!("worktrees/{name}");
+                desk.tree(&bench.at(&path), |tree| tree["trail"].is_object());
+                (path, session)
+            })
+            .collect();
+        let descriptors = open_descriptors();
+        let mut peak = descriptors;
+        let used = processor_time();
+        let started = Instant::now();
+        let mut shown = Vec::new();
+        let mut read = Vec::new();
+        for round in 1..=ROUNDS {
+            let name = format!("edit-{round}");
+            let written: Vec<_> = sessions
+                .iter()
+                .map(|(path, _)| {
+                    bench.write(&format!("{path}/{name}"), &"line\n".repeat(200));
+                    (bench.at(path), Instant::now())
+                })
+                .collect();
+            for (path, _) in &written {
+                let asked = Instant::now();
+                let diff = desk
+                    .call(
+                        "read_diff",
+                        json!({ "worktree": path, "mode": "against_base", "branch": null }),
+                    )
+                    .unwrap();
+                read.push(asked.elapsed().as_millis());
+                assert_eq!(
+                    diff["data"]["report"]["files"].as_array().unwrap().len(),
+                    round as usize
+                );
+            }
+            peak = peak.max(open_descriptors());
+            for (path, at) in written {
+                let key = (path.to_str().unwrap().to_owned(), name.clone());
+                let seen = desk.wait(|desk| desk.first_seen.lock().unwrap().get(&key).copied());
+                shown.push(seen.saturating_duration_since(at).as_millis());
+            }
+            thread::sleep(Duration::from_millis(1_500 * round).saturating_sub(started.elapsed()));
+        }
+        let used = processor_time().saturating_sub(used);
+        let took = started.elapsed();
+        shown.sort_unstable();
+        read.sort_unstable();
+        let at =
+            |samples: &[u128], percent: usize| samples[(samples.len() * percent).div_ceil(100) - 1];
+        println!(
+            "budget worktrees-{count} cpu_ms_per_edit={} cpu_percent={} rss_kib={} descriptors={descriptors} descriptors_peak={peak} shown_p50_ms={} shown_p95_ms={} diff_p50_ms={} diff_p95_ms={}",
+            used.as_millis() / u128::from(ROUNDS * count),
+            used.as_millis() * 100 / took.as_millis(),
+            resident_kib(),
+            at(&shown, 50),
+            at(&shown, 95),
+            at(&read, 50),
+            at(&read, 95),
+        );
+        for (_, session) in sessions {
+            desk.stop_agent(&session);
+        }
+    }
 }
 
 #[cfg(test)]

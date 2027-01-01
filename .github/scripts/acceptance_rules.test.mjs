@@ -136,3 +136,11 @@ test("ma trận thật đọc được, tệp nêu trong đó đều có và m�
     for (const owner of owners) assert.ok(existsSync(owner), `${id}: ${owner}`);
   }
 });
+
+test("công cụ chạy mọi lệnh bắt buộc trong AGENTS.md", () => {
+  const block = /```sh\n(cd ui && npm ci[\s\S]*?)```/.exec(readFileSync("AGENTS.md", "utf8"))[1];
+  const required = block.split(/\n| && /).filter((line) => line && !line.startsWith("cd ") && !line.startsWith("cargo test"));
+  const covered = GATES.map(({ command }) => (command[0] === "sh" ? command.at(-1) : command.join(" ")));
+  assert.ok(required.length >= 8, `${required}`);
+  assert.deepEqual(required.filter((line) => !covered.includes(line)), []);
+});

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
@@ -11,6 +11,7 @@ use flow_terminal::{OutputCopy, TerminalConfig, TerminalError};
 
 use crate::agent_launch::AgentDefinition;
 use crate::agent_launch::{Family, Network, StateFolder, home};
+use crate::closed_paths::ClosedPaths;
 
 pub const SANDBOX_PROGRAM: &str = "/usr/bin/sandbox-exec";
 const REPORT_START: &str = "sandbox-exec: ";
@@ -19,6 +20,8 @@ const OWNER_ONLY_FOLDER: u32 = 0o700;
 const ZSH_TEMPORARY_PREFIX: &str = "TMPPREFIX";
 const GIT_FOLDERS: [&str; 3] = ["objects", "refs", "logs"];
 const GIT_FILES: [&str; 3] = ["packed-refs", "packed-refs.lock", "packed-refs.new"];
+const SSH_FOLDER: &str = ".ssh";
+const SSH_READABLE: [&str; 2] = ["config", "known_hosts"];
 const GIT_POINTERS: [&str; 3] = ["commondir", "gitdir", "config.worktree"];
 const TERMINAL_DEVICES: &str = r#"(allow file-write*
   (literal "/dev/null")
@@ -79,6 +82,13 @@ struct WritableArea {
     files: Vec<PathBuf>,
     read_only: Vec<PathBuf>,
     closed: Option<PathBuf>,
+    unread: BTreeSet<PathBuf>,
+    ssh: BTreeSet<PathBuf>,
+}
+
+pub(crate) struct Shut<'a> {
+    pub(crate) host_folder: Option<&'a Path>,
+    pub(crate) paths: &'a ClosedPaths,
 }
 
 pub(crate) struct AgentSandbox {
@@ -96,7 +106,7 @@ impl AgentSandbox {
         worktree: &Path,
         run_in: &Path,
         hook_state: &Path,
-        host_folder: Option<&Path>,
+        shut: &Shut<'_>,
     ) -> Result<Self> {
         require(program.is_file(), ErrorCode::Internal, || {
             format!(
@@ -125,7 +135,8 @@ impl AgentSandbox {
         area.add_linked_git(&worktree);
         area.folders.push(worktree);
         area.files.push(sibling(hook_state)?);
-        area.closed = host_folder.map(resolved).transpose()?;
+        area.closed = shut.host_folder.map(resolved).transpose()?;
+        area.close(&home, shut.paths)?;
         for folder in &area.folders {
             require(
                 !home.starts_with(folder),
@@ -202,6 +213,38 @@ pub(crate) fn failure(
 }
 
 impl WritableArea {
+    fn close(&mut self, home: &Path, paths: &ClosedPaths) -> Result<()> {
+        let own = std::env::var_os("HOME").and_then(|home| PathBuf::from(home).canonicalize().ok());
+        let homes: BTreeSet<_> = own.into_iter().chain([home.to_owned()]).collect();
+        for closed in &paths.closed {
+            for home in &homes {
+                let path = home.join(&closed.path);
+                let places = path.canonicalize().into_iter().chain([path]);
+                for place in places {
+                    if let Some(needed) = self
+                        .folders
+                        .iter()
+                        .find(|folder| folder.starts_with(&place))
+                    {
+                        return Err(Error::new(
+                            ErrorCode::InvalidArgument,
+                            format!(
+                                "cannot sandbox the agent: it needs {}, but ~/{} is closed to agents in Settings",
+                                needed.display(),
+                                closed.path
+                            ),
+                        ));
+                    }
+                    if closed.path == SSH_FOLDER {
+                        self.ssh.insert(place.clone());
+                    }
+                    self.unread.insert(place);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn add_linked_git(&mut self, worktree: &Path) {
         let marker = worktree.join(".git");
         if !marker.is_file() {
@@ -298,6 +341,20 @@ fn profile(area: &WritableArea, network: Network) -> Result<String> {
             format!("(allow network* {folders})"),
         ]);
     }
+    if !area.unread.is_empty() {
+        rules.push(format!(
+            "(deny file-read* {})",
+            filters("subpath", &area.unread)?
+        ));
+    }
+    for ssh in &area.ssh {
+        let readable: Vec<_> = SSH_READABLE.iter().map(|name| ssh.join(name)).collect();
+        rules.push(format!(
+            "(allow file-read* {} (require-all (subpath {}) (regex #\"[.]pub$\")))",
+            filters("literal", &readable)?,
+            quoted(ssh)?
+        ));
+    }
     if let Some(closed) = &area.closed {
         let closed = format!("(subpath {})", quoted(closed)?);
         rules.extend([
@@ -308,9 +365,9 @@ fn profile(area: &WritableArea, network: Network) -> Result<String> {
     Ok(rules.join("\n"))
 }
 
-fn filters(kind: &str, paths: &[PathBuf]) -> Result<String> {
+fn filters<'a>(kind: &str, paths: impl IntoIterator<Item = &'a PathBuf>) -> Result<String> {
     let filters = paths
-        .iter()
+        .into_iter()
         .map(|path| Ok(format!("({kind} {})", quoted(path)?)))
         .collect::<Result<Vec<_>>>()?;
     Ok(filters.join(" "))

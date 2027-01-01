@@ -454,6 +454,10 @@ Trả về trang qua IPC, không có ở `--json` của CLI.
 | `AddedArguments.text` | chuỗi | Cờ và giá trị đã đặt dấu nháy, hoặc phần cấu hình tương ứng |
 | `AgentInfo.set_by_arguments` | danh sách `permission`, `model`, `effort` | Mục đã đặt trong tham số nên FLOW không thêm cờ |
 | `AgentInfo.is_unrestricted` | đúng hoặc sai | Lệnh cho agent toàn quyền |
+| `ClosedPaths.closed` | danh sách | Nơi agent không đọc được, tính từ thư mục nhà |
+| `ClosedPaths.opened` | danh sách chuỗi | Nơi mặc định đóng mà người dùng đã cho agent đọc lại |
+| `ClosedPath.path` | chuỗi | Đường dẫn tính từ thư mục nhà, không có `~/` |
+| `ClosedPath.is_default` | đúng/sai | Đúng khi Desk đóng sẵn, sai khi người dùng thêm |
 | `AgentInfo.desk_sandbox` | chuỗi hoặc null | Tham số Desk thêm khi giữ sandbox thay CLI |
 | `AgentInfo.dropped_arguments` | danh sách chuỗi | Tham số sandbox hoặc server người dùng gõ mà Desk bỏ qua |
 | `AgentInfo.replaced_environment` | danh sách chuỗi | Tên biến môi trường người dùng đã đặt mà Desk thay, không có giá trị |
@@ -786,6 +790,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 |---|---|
 | `search_stream.request.options` | `case`, `word`, `regex`, và `scope`: danh sách mã worktree, vắng là cả thư mục đang mở |
 | `change` của `save_agent_launch` | `kind` là `agent`, kèm toàn bộ cách chạy của một agent, hoặc `all_agents` kèm `permission` | Thay đổi cần người dùng xác nhận; biến môi trường có `value` null thì giữ giá trị đang lưu |
+| `path` của `close_path_to_agents`, `open_path_to_agents` | Nơi trong thư mục nhà, có hoặc không có `~/` ở đầu. Mở lại cần người dùng xác nhận |
 | `text`, `names` của `add_mcp_servers` | Phần người dùng dán và tên các server được chọn; lõi đọc lại phần dán rồi mới hỏi xác nhận |
 | `change` của `change_mcp_server` | `kind` là `agent`, `repo` hoặc `new_repos`, kèm `enabled` |
 | `name`, `agent` của `move_agent_mcp_server` | Tên server và agent đang khai báo nó |
@@ -1023,6 +1028,7 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `Link.is_active` | đúng, sai hoặc null | Giao diện đang nối; null khi macOS không báo |
 | `Link.hardware_address` | chuỗi hoặc null | Địa chỉ MAC; null khi macOS che hoặc giao diện không có |
 | `Link.is_hardware_address_hidden` | đúng hoặc sai | Đúng khi macOS che địa chỉ MAC với FLOW |
+| `Link.factory_address` | chuỗi hoặc null | Địa chỉ MAC gốc của cổng mạng; có thể khác địa chỉ đang dùng vì Wi-Fi dùng địa chỉ riêng |
 | `Link.addresses` | danh sách chuỗi | IP nội bộ, bỏ địa chỉ tạm và địa chỉ liên kết |
 | `Link.received` | số nguyên hoặc null | Byte nhận từ lúc bật máy |
 | `Link.sent` | số nguyên hoặc null | Byte gửi từ lúc bật máy |

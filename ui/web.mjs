@@ -1,12 +1,12 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, watch } from "node:fs";
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { context } from "esbuild";
-import { at, page } from "./bundle.mjs";
+import { at, webPage } from "./bundle.mjs";
 
 const FIRST_PORT = 5190;
 const PORTS = 20;
@@ -31,18 +31,9 @@ let isStopping = false;
 let unusedCode;
 
 if (!existsSync(at("dist/index.html"))) execFileSync("node", [at("build.mjs")], { stdio: "inherit" });
-await rm(out, { recursive: true, force: true });
-await mkdir(out, { recursive: true });
-await writeFile(`${out}/index.html`, (await readFile(at("index.html"), "utf8")).replace("<script ", '<script type="module" src="bridge.js"></script>\n    <script '));
+const web = await webPage(out);
 
-const bundler = await context({
-  ...page,
-  entryPoints: { ...page.entryPoints, bridge: "web/bridge.ts" },
-  outdir: out,
-  sourcemap: true,
-  logLevel: "warning",
-  plugins: [...page.plugins, { name: "tell-the-page", setup: (build) => build.onEnd(showInterface) }],
-});
+const bundler = await context({ ...web, plugins: [...web.plugins, { name: "tell-the-page", setup: (build) => build.onEnd(showInterface) }] });
 await bundler.rebuild();
 if (await buildCore()) await startCore();
 else process.exit(1);

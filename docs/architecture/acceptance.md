@@ -2,7 +2,7 @@
 
 Trang này ghi những bằng chứng cần có để nghiệm thu kiến trúc trên một commit. Trang không ghi kết quả; kết quả nằm trong bản ghi gắn với mã commit đầy đủ.
 
-Phiên bản ma trận: 1 (đề xuất, chờ người dùng duyệt ở [#367](https://github.com/baodhg/FLOW/issues/367)).
+Phiên bản ma trận: 1, người dùng duyệt ngày 2027-01-02 ([#367](https://github.com/baodhg/FLOW/issues/367)).
 
 Nghiệm thu này tách khỏi [Kiểm chứng sáu nền tảng](../product/roadmap.md#kiểm-chứng-sáu-nền-tảng) và không dùng để chuyển mốc M4, M5.
 

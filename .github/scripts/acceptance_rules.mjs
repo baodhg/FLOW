@@ -15,6 +15,7 @@ export const GATES = [
   { id: "ui-tests", stage: 2, directory: "ui", command: ["npm", "test"] },
   { id: "ui-build", stage: 2, directory: "ui", command: ["npm", "run", "build"] },
   { id: "clippy", stage: 3, command: ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"] },
+  { id: "ui-interaction", stage: 4, directory: "ui", command: ["npm", "run", "interaction"] },
   { id: "rust-tests-core", stage: 5, command: ["cargo", "test", "--locked", "--no-fail-fast", ...CORE_CRATES.flatMap((name) => ["-p", name])] },
   { id: "rust-tests-desk", stage: 5, command: ["cargo", "test", "--locked", "--no-fail-fast", "--workspace", ...CORE_CRATES.flatMap((name) => ["--exclude", name])] },
 ];

@@ -39,6 +39,7 @@ pub struct Link {
     pub is_active: Option<bool>,
     pub hardware_address: Option<String>,
     pub is_hardware_address_hidden: bool,
+    pub factory_address: Option<String>,
     pub addresses: Vec<String>,
     pub received: Option<u64>,
     pub sent: Option<u64>,
@@ -208,16 +209,21 @@ fn parse_link(interface: &str, state: &str, ports: &str) -> Link {
     let (hidden, known): (Vec<_>, Vec<_>) = field(state, "ether ")
         .into_iter()
         .partition(|address| *address == HIDDEN_HARDWARE_ADDRESS);
+    let port = ports
+        .split("\n\n")
+        .find(|port| field(port, "Device:") == Some(interface));
     Link {
         interface: interface.to_owned(),
-        port: ports
-            .split("\n\n")
-            .find(|port| field(port, "Device:") == Some(interface))
+        port: port
             .and_then(|port| field(port, "Hardware Port:"))
             .map(str::to_owned),
         is_active: field(state, "status:").map(|status| status == "active"),
         hardware_address: known.first().map(|address| (*address).to_owned()),
         is_hardware_address_hidden: !hidden.is_empty(),
+        factory_address: port
+            .and_then(|port| field(port, "Ethernet Address:"))
+            .filter(|address| address.contains(':') && *address != HIDDEN_HARDWARE_ADDRESS)
+            .map(str::to_owned),
         addresses: [addresses("inet "), addresses("inet6 ")].concat(),
         received: None,
         sent: None,
@@ -285,6 +291,16 @@ mod tests {
         assert_eq!(link.hardware_address.as_deref(), Some("02:00:00:00:00:01"));
         assert_eq!(link.addresses, ["192.0.2.7", "2001:db8::1"]);
         assert_eq!(parse_link("utun4", "", ports).port, None);
+    }
+
+    #[test]
+    fn địa_chỉ_gốc_lấy_đúng_cổng_và_không_nhận_số_giả() {
+        let ports = "\nHardware Port: Ethernet\nDevice: en4\nEthernet Address: 02:00:00:00:00:04\n\nHardware Port: Wi-Fi\nDevice: en0\nEthernet Address: 02:00:00:00:00:07\n\nHardware Port: Bridge\nDevice: bridge0\nEthernet Address: N/A\n\nHardware Port: Hidden\nDevice: en9\nEthernet Address: 02:00:00:00:00:00\n";
+        let factory = |interface| parse_link(interface, "", ports).factory_address;
+        assert_eq!(factory("en0").as_deref(), Some("02:00:00:00:00:07"));
+        assert_eq!(factory("bridge0"), None);
+        assert_eq!(factory("en9"), None);
+        assert_eq!(factory("utun4"), None);
     }
 
     #[test]

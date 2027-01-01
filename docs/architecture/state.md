@@ -101,7 +101,10 @@ Trang tải lại hoặc đóng cửa sổ chính thì mất hết phần này.
 |---|---|
 | `ui/src/interfaceStore.ts` | Bố cục và cài đặt giao diện, ghi xuống `settings.json` sau mỗi lần đổi |
 | `ui/src/screens/ReviewContext.tsx` | Nhận xét và diff đang soát của từng cây |
-| `ui/src/screens/Workspace.tsx` | Nghiệm thu, bản nháp yêu cầu và phiên được xem cùng |
+| `ui/src/screens/Workspace.tsx` | Nghiệm thu và phiên được xem cùng |
+| `ui/src/screens/useAgentRequest.ts` | Yêu cầu đang soạn cho agent |
+| `ui/src/screens/WorkspaceSearch.tsx` | Câu tìm, phạm vi và chỗ khớp |
+| `ui/src/screens/WorkspaceAsk.tsx` | Câu hỏi, câu trả lời và bản nháp của từng cây |
 | `ui/src/fileLists.ts` | Tên tệp của các worktree đang cần |
 | `ui/src/screens/terminalSession.ts` | Màn hình xterm của từng terminal, dựng lại từ phần Desk phát lại |
 
@@ -124,6 +127,7 @@ Desk ghi tệp của mình cạnh `settings.json`, trong thư mục cấu hình 
 | Mục | Module |
 |---|---|
 | `agents`, `agent_permission`, `worktree_directory` | `desk/src/agents/registry.rs` |
+| `closed_to_agents` | `desk/src/closed_paths.rs` |
 | `mcp_servers` | `desk/src/mcp_servers.rs` |
 | `worktree_setup` | `desk/src/worktree_setup.rs` |
 | `inbox` | `desk/src/inbox.rs` |

@@ -178,12 +178,16 @@ Theo [ADR-0025](../decisions/ADR-0025-local-agents-in-sandbox.md), mọi phiên 
 - Codex ghi được `~/.codex` và thư mục trong `CODEX_HOME`. `hooks.json` và `packages` chỉ đọc. `config.toml` phải ghi được, vì thử thật cho thấy Codex không mở được thư mục mới nếu không lưu được lựa chọn tin cậy.
 - Agent có adapter khai báo `Local`, hoặc có nhà cung cấp là `local` hay `Tại máy`, chỉ kết nối được loopback. DNS, UDP ra ngoài và dịch vụ tải nền `nsurlsessiond` của macOS đều bị chặn. Agent khác ra được mọi địa chỉ, vì Seatbelt không lọc theo tên miền.
 - Mọi agent, kể cả agent trên mây, không nối, đọc hay ghi được thư mục `hosts` chứa socket của tiến trình giữ phiên, kể cả qua symlink hay đường dẫn tương đối. Không chuẩn bị được thư mục này thì Desk không mở agent.
+- Mọi agent và tiến trình con không đọc được các nơi đóng trong thư mục nhà, kể cả qua symlink, đường dẫn tương đối hay tên khác hoa thường. `closed_paths` giữ danh sách mặc định; `settings.json` chỉ lưu phần người dùng thêm và phần đã mở, ở mục `closed_to_agents`. Nếu nơi đóng là symlink thì nơi nó trỏ tới cũng đóng. Agent đổi `HOME` thì thư mục nhà thật vẫn được chặn. Trong `~/.ssh` chỉ `config`, `known_hosts` và tệp `.pub` đọc được. Danh sách hỏng, hoặc đóng đúng nơi agent cần, thì Desk không chạy agent và nêu nơi đó.
+- Trang thêm được nơi đóng mà không hỏi, vì việc đó chỉ siết thêm. Cho agent đọc lại thì lõi hỏi bằng hộp của hệ điều hành, Huỷ là nút mặc định.
 - Agent không mở được ứng dụng qua `open` và không gửi được Apple Event, vì chương trình được mở như vậy chạy ngoài sandbox. Đăng nhập cần trình duyệt thì người dùng tự mở URL mà CLI in ra.
 - Thiếu `sandbox-exec` thì Desk báo lỗi và không tạo phiên. Profile bị từ chối thì `sandbox-exec` thoát trước khi chạy agent; phiên chuyển sang lỗi và giao diện nêu dòng nguyên nhân.
 
 Giới hạn:
 
-- Đọc tệp không bị chặn, vì agent cần đọc toolchain, shell và cấu hình. Agent trên mây vẫn đọc được mọi tệp người dùng đọc được và gửi ra mạng.
+- Ngoài các nơi đóng, đọc tệp không bị chặn, vì agent cần đọc toolchain, shell và cấu hình. Agent trên mây vẫn đọc được phần đó và gửi ra mạng, gồm khoá để ở nơi khác, như `.env` của dự án khác hay thư mục đăng nhập của agent khác.
+- Lệnh đọc nơi đóng nhận `Operation not permitted`, không nêu luật nào chặn, và nhật ký hệ thống không ghi lại (thử ngày 2027-01-01 trên macOS 27.3). Người dùng đối chiếu đường dẫn trong lỗi với danh sách ở Cài đặt.
+- Agent vẫn nhờ được `ssh-agent` ký, và Claude vẫn cần keychain đăng nhập.
 - Agent trong worktree liên kết vẫn đổi được ref và reflog của nhánh khác trong cùng repo, và xoá được đối tượng Git, vì mọi worktree dùng chung các phần này.
 - Mở agent ngay tại cây chính thì cả `.git`, gồm `hooks` và `config`, nằm trong vùng ghi.
 - `/usr/bin/git` của macOS có thể in lỗi không tạo được tệp cache `xcrun_db`; lệnh Git vẫn chạy.
@@ -389,6 +393,8 @@ Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-gi
 ### Xem thay đổi theo phiên
 
 Khi phiên có thay đổi ở nhánh khác, Desk đọc bằng Git nội dung đã commit của đúng các đường dẫn phiên đã sửa trên nhánh đó. Bản commit qua cùng bộ lọc dòng nghi bí mật và giới hạn kích thước như bản trên đĩa. Lệnh chỉ đọc, không checkout và không ghi ref.
+
+Để nhận ra nhánh đã vào qua squash hoặc cherry-pick, Desk chạy `git log` và `git diff` giữa hai commit trong repo đang mở, có giới hạn số commit, thời gian và đầu ra. Nhánh đã xoá thì lấy commit cuối từ reflog của `HEAD`. Các lệnh không gọi mạng, không hỏi GitHub và kết quả chỉ nằm trong bộ nhớ. Đọc không được, hoặc vượt giới hạn, thì dòng để là chưa rõ tác giả.
 
 Desk đối chiếu cây được phép đọc với thư mục của phiên stdio và định danh thư mục trên đĩa. Bảng diff chỉ đọc lại bằng `read_snapshot` khi tệp có lịch sử thao tác của phiên hoặc đích chuyển còn dòng của phiên. Trước khi đọc đích chưa đăng ký bằng `:diff`, cầu nối hỏi nhật ký chung và kiểm lại quyền khi trả kết quả. Xem không đăng ký tệp. Khi bắt đầu sửa tiếp, cầu nối chỉ nhận đích vào danh sách theo dõi nếu còn dòng của phiên và không có thao tác ghi chồng lấn. Nếu bản trên đĩa không khớp, Desk báo lỗi cho tệp và giữ kín nội dung. Nếu nhật ký đổi trong khi đọc, Desk từ chối kết quả. Mỗi lần đọc một phiên trả tối đa 200 tệp tính chung mọi nhánh, 2.048 dòng và 256 KiB nội dung dòng. Xem chung các phiên không mở rộng sandbox và không đọc lịch sử hội thoại.
 

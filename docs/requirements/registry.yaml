@@ -172,12 +172,13 @@ requirements:
   - id: REQ-016
     title: Agent dùng model tại máy chạy trong Desk, mọi agent nằm trong sandbox
     decision: agreed
-    source: "Người dùng chốt hướng ngày 2026-12-25; ngày 2026-12-26 đổi M4 sang agent tại máy qua adapter và sandbox Seatbelt (ADR-0025), người dùng chốt chặn khi cấu hình cá nhân có thể đổi quyền OpenCode; ngày 2026-12-29 duyệt adapter Antigravity CLI cùng vùng ghi"
+    source: "Người dùng chốt hướng ngày 2026-12-25; ngày 2026-12-26 đổi M4 sang agent tại máy qua adapter và sandbox Seatbelt (ADR-0025), người dùng chốt chặn khi cấu hình cá nhân có thể đổi quyền OpenCode; ngày 2026-12-29 duyệt adapter Antigravity CLI cùng vùng ghi; ngày 2027-01-01 duyệt danh sách nơi agent không đọc được, sửa được trong Cài đặt"
     milestone: M4
     delivery: partial
     acceptance:
       - Desk chạy được ít nhất một agent CLI dùng model tại máy qua adapter, model ở địa chỉ loopback, ngữ cảnh qua FLOW MCP
       - Mọi agent Desk khởi chạy nằm trong sandbox Seatbelt, chỉ ghi trong worktree của phiên và thư mục trạng thái adapter khai báo
+      - Agent và tiến trình con không đọc được các nơi đóng trong thư mục nhà; người dùng thêm được ngay, còn mở lại thì phải đồng ý trong hộp của hệ điều hành
       - Agent dùng model tại máy chỉ kết nối loopback; agent trên mây được ra mạng và Desk ghi rõ nhà cung cấp
       - Không dựng được sandbox thì không chạy agent và báo nguyên nhân
       - Khi cấu hình cá nhân có thể ghi đè quyền của Desk, Desk chặn mở và tiếp tục phiên OpenCode, nêu nguyên nhân và giữ nguyên cấu hình kể cả quyền cấm
@@ -186,7 +187,7 @@ requirements:
     missing:
       - code: "bộ thử tấn công bằng chỉ dẫn giấu trong mã, chạy trong CI; giới hạn số vòng, thời gian và số tệp mỗi việc"
       - measurement: "cổng M4: agent dùng model tại máy làm xong ít nhất 6/10 việc nhỏ có test trong bộ kín"
-    evidence: [desk/src/agent_sandbox.rs, desk/tests/agent_sandbox.rs, desk/src/agent_launch/opencode.rs, desk/tests/local_agent.rs, desk/src/agent_launch/agy.rs, desk/tests/agy_agent.rs, docs/architecture/security.md, docs/decisions/ADR-0025-local-agents-in-sandbox.md]
+    evidence: [desk/src/agent_sandbox.rs, desk/src/closed_paths.rs, desk/tests/agent_sandbox.rs, desk/tests/closed_paths.rs, ui/src/screens/ClosedPathSettings.tsx, desk/src/agent_launch/opencode.rs, desk/tests/local_agent.rs, desk/src/agent_launch/agy.rs, desk/tests/agy_agent.rs, docs/architecture/security.md, docs/decisions/ADR-0025-local-agents-in-sandbox.md]
 
   - id: REQ-017
     title: Lưu và tiếp tục từ bản bàn giao nhiệm vụ trên máy
@@ -484,7 +485,7 @@ requirements:
   - id: REQ-036
     title: Agent báo trạng thái qua hook
     decision: agreed
-    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; duyệt kênh nội bộ Claude ngày 2026-12-27 theo ADR-0016; ngày 2026-12-29 giao sửa việc báo đã cài khi agent dùng cấu hình khác, rồi duyệt hỏi phiên bản Claude để nhận biết lượt bị ngắt"
+    source: "Người dùng duyệt làm thật ngày 2026-12-25 sau khi xem bản thử; duyệt kênh nội bộ Claude ngày 2026-12-27 và mở rộng sang squash, cherry-pick ngày 2027-01-01 theo ADR-0016; ngày 2026-12-29 giao sửa việc báo đã cài khi agent dùng cấu hình khác, rồi duyệt hỏi phiên bản Claude để nhận biết lượt bị ngắt"
     milestone: later
     delivery: done
     acceptance:
@@ -657,7 +658,7 @@ requirements:
   - id: REQ-048
     title: Bấm vào một agent luôn thấy nó làm ở đâu và đã gây ra diff gì
     decision: agreed
-    source: "Người dùng ngày 2026-12-26 nêu hai phiên trên cùng nhánh thì bấm phiên nào phải theo diff của phiên đó, ngày 2026-12-28 nhắc lại là nguyên tắc nghiệp vụ và đồng ý ghi thành yêu cầu cùng các tiêu chí dưới đây, cùng ngày nêu ca ba agent một cây hai nhánh và duyệt nhật ký riêng theo nhánh, rồi giao sửa việc tệp đã xác minh vẫn bị đoán cho agent khác; ngày 2026-12-29 duyệt tách phần đoán khỏi phần của agent và đặt nút cài hook tại bảng"
+    source: "Người dùng ngày 2026-12-26 nêu hai phiên trên cùng nhánh thì bấm phiên nào phải theo diff của phiên đó, ngày 2026-12-28 nhắc lại là nguyên tắc nghiệp vụ và đồng ý ghi thành yêu cầu cùng các tiêu chí dưới đây, cùng ngày nêu ca ba agent một cây hai nhánh và duyệt nhật ký riêng theo nhánh, rồi giao sửa việc tệp đã xác minh vẫn bị đoán cho agent khác; ngày 2026-12-29 duyệt tách phần đoán khỏi phần của agent và đặt nút cài hook tại bảng; ngày 2027-01-01 duyệt giữ tác giả sau squash, dòng không chắc thì để chưa rõ"
     milestone: later
     delivery: partial
     acceptance:
@@ -667,6 +668,7 @@ requirements:
       - Lệnh shell, công cụ định dạng hoặc người sửa tệp không làm mất dấu tác giả của các dòng còn nguyên. Các dòng đó được đánh dấu chưa rõ tác giả, không gán cho phiên.
       - Cây đổi nhánh giữa chừng thì mỗi nhánh giữ tác giả riêng. Quay lại nhánh cũ vẫn thấy đúng dòng của từng phiên. Thay đổi chưa commit đi theo sang nhánh mới.
       - Merge nhánh có dòng của phiên khác thì dòng đó vẫn thuộc đúng phiên trên nhánh nhận, kể cả lúc đang xung đột và sau khi nhánh nguồn bị xoá. Chỉ gán khi commit chứa dòng đó nằm trong lịch sử của nhánh nhận hoặc của nhánh đang merge vào.
+      - Squash hoặc cherry-pick có bản vá giống hệt của nhánh thì từng dòng vẫn thuộc đúng phiên, kể cả khi nhánh nguồn đã xoá. Bản vá bị sửa khi gỡ xung đột, hoặc dòng trùng do người khác viết, thì để là chưa rõ tác giả.
       - Bảng nêu cả phần phiên đã làm ở nhánh khác, chỉ gồm dòng còn trong commit của nhánh đó. Nhánh đã xoá được nêu tên.
       - Đổi nhánh không làm Cả cây hoặc phần ước đoán tính commit có sẵn của nhánh kia và tệp Git thay ra là thay đổi của agent.
       - Tệp có mọi thay đổi đã xác minh thì không đoán theo giờ sửa cho agent khác đang chạy, ở cả Theo phiên và thanh bên.
@@ -675,8 +677,8 @@ requirements:
       - Lần sửa không ghi nhận được phải được đếm và nêu tệp cùng lý do.
       - Phiên kết thúc vẫn xem được diff tới khi đóng phiên. Dữ liệu chỉ nằm trong bộ nhớ.
     missing:
-      - code: "giữ tác giả qua squash merge và cherry-pick sang nhánh khác, gán thay đổi của lệnh shell cho phiên, biết phiên nào đã commit hoặc đổi nhánh, tách riêng agent con trong một phiên. Các phần này cần mở rộng REQ-036 và ADR-0016 trước khi làm"
-    evidence: [desk/src/session_impact.rs, desk/src/session_impact/baseline.rs, desk/src/session_impact/claude.rs, desk/src/session_impact/diff.rs, desk/src/impact.rs, desk/src/live_impact.rs, src/git.rs, tests/git.rs, ui/src/sessionDiff.ts, ui/src/sessionDiff.test.ts, ui/src/screens/SessionChanges.tsx]
+      - code: "gán thay đổi của lệnh shell cho phiên, biết phiên nào đã commit hoặc đổi nhánh, tách riêng agent con trong một phiên. Các phần này cần mở rộng REQ-036 và ADR-0016 trước khi làm"
+    evidence: [desk/src/session_impact.rs, desk/src/session_impact/baseline.rs, desk/src/session_impact/claude.rs, desk/src/session_impact/claude/tests/landed.rs, desk/src/session_impact/diff.rs, desk/src/impact.rs, desk/src/live_impact.rs, src/git.rs, src/landed_commits.rs, tests/landed_commits.rs, tests/git.rs, ui/src/sessionDiff.ts, ui/src/sessionDiff.test.ts, ui/src/screens/SessionChanges.tsx]
 
   - id: REQ-049
     title: Làm các việc Git và PR ngay trong Desk

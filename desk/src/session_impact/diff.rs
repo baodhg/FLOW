@@ -7,6 +7,7 @@ use crate::live_impact::LiveImpact;
 use flow_local::git::{
     branch_tips, checked_out_branch, committed_text, common_commit, incoming_heads,
 };
+use flow_local::landed_commits::{landed_commits, last_checkout};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -224,9 +225,15 @@ fn merged<'a>(state: &'a State, path: &str) -> Vec<Merged<'a>> {
             let texts = parked.joined.texts.iter();
             texts
                 .filter(move |((_, name), _)| name == path)
-                .map(|(_, text)| Merged {
-                    journal: parked.stream.journal(),
-                    text,
+                .filter_map(|((commit, _), text)| {
+                    Some(Merged {
+                        journal: parked.stream.journal(),
+                        text,
+                        only: match parked.joined.landed.get(commit) {
+                            Some(files) => Some(files.get(path)?),
+                            None => None,
+                        },
+                    })
                 })
         })
         .collect()
@@ -271,23 +278,33 @@ fn read_joined(root: &Path, joining: &mut [Joining]) -> Result<(), Failure> {
         joined,
     } in joining
     {
-        let tip = tips.remove(branch).unwrap_or_else(|| joined.tip.clone());
-        if tip.is_empty() {
+        let known = || (!joined.tip.is_empty()).then(|| joined.tip.clone());
+        let tip = tips.remove(branch).or_else(known);
+        let Some(tip) = tip.or_else(|| last_checkout(root, branch)) else {
             continue;
-        }
+        };
         if joined.tip != tip || joined.heads != heads {
             let found = heads
                 .iter()
                 .filter_map(|head| common_commit(root, &tip, head));
             joined.commits = found.collect::<BTreeSet<_>>().into_iter().collect();
-            joined
-                .texts
-                .retain(|(commit, _), _| joined.commits.contains(commit));
+            joined.landed.clear();
+            for head in &heads {
+                let landed = landed_commits(root, &tip, head).unwrap_or_default();
+                joined.landed.extend(landed);
+            }
+            joined.texts.retain(|(commit, _), _| {
+                joined.commits.contains(commit) || joined.landed.contains_key(commit)
+            });
             joined.tip = tip;
             joined.heads.clone_from(&heads);
         }
-        for commit in &joined.commits {
-            for path in &*paths {
+        let merged = joined.commits.iter().map(|commit| (commit, None));
+        let landed = joined.landed.iter();
+        let landed = landed.map(|(commit, files)| (commit, Some(files)));
+        for (commit, files) in merged.chain(landed) {
+            let paths = paths.iter();
+            for path in paths.filter(|path| files.is_none_or(|files| files.contains_key(*path))) {
                 let key = (commit.clone(), path.clone());
                 if joined.texts.contains_key(&key) {
                     continue;

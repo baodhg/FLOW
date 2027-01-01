@@ -12,6 +12,8 @@ Found a security problem? Do not open an issue. Follow [SECURITY.md](SECURITY.md
 
 You need Git and Rust 1.100 or later. FLOW is developed on macOS and tested on Ubuntu. Windows is untested.
 
+`rust-toolchain.toml` and `.nvmrc` name the exact versions used for development and CI. `rustup` downloads that Rust version the first time you build, and version managers such as `nvm` and `fnm` read `.nvmrc`. CI also checks that the core and terminal crates compile with the lowest Rust version in `Cargo.toml`. Raise a version in a pull request of its own.
+
 ```sh
 git clone https://github.com/baodhg/FLOW.git
 cd FLOW
@@ -120,14 +122,16 @@ Start a behaviour change with a test that fails. Existing test names are in Viet
 
 ## Check your change
 
-On macOS with Node.js 24 or later, run everything. CI runs the same commands in its `desk` job. The interface comes first because the desktop shell embeds it.
+On macOS with Node.js 24 or later, run everything. CI runs the same commands in its `desk` job, except `npm run interaction`. The interface comes first because the desktop shell embeds it.
 
 ```sh
-cd ui && npm ci && npm run typecheck && npm test && npm run build && cd ..
+cd ui && npm ci && npm run typecheck && npm test && npm run build && npm run interaction && cd ..
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 ```
+
+`npm run interaction` drives the real Desk with the keyboard in a hidden Chrome. It uses the Chrome installed on your Mac, or the program named in `FLOW_CHROME`, and downloads nothing. Each test gets its own home folder, a small repository and a stub agent, and removes them afterwards. A page error or a console error fails the test. Desk itself uses WebKit, so check a change in the app too when it depends on the browser.
 
 On Linux, or without Node.js, check the local core and terminal crates. CI runs these in its `check` job on Ubuntu.
 
@@ -137,6 +141,16 @@ cargo clippy --locked -p flow-local -p flow-terminal --all-targets -- -D warning
 cargo test --locked -p flow-local -p flow-terminal
 node --test .github/scripts/*.test.mjs
 ```
+
+### Security advisories
+
+A weekly workflow, and every pull request that changes a lock file, asks [OSV](https://osv.dev) about each package in `Cargo.lock` and `ui/package-lock.json`. Run the same check with:
+
+```sh
+node .github/scripts/dependency_advisories.mjs
+```
+
+It sends package names and versions, nothing else. Exit code 1 means a package has an advisory that nobody accepted, or that an accepted one needs another look. Exit code 2 means the check could not be made, which is not the same as clean. Upgrade or remove the package when you can. Otherwise add it to `.github/accepted_advisories.json` with the reason and a date to look again.
 
 ### Expensive tests
 
@@ -148,11 +162,38 @@ cargo test --locked -p flow-terminal --test load -- --ignored --nocapture
 
 It starts six Desks at once for 30 seconds, kills about half of them, and fails if a line, a session or an owner is wrong. It prints memory, open files and delays. Set `FLOW_TERMINAL_LOAD_SECONDS` and `FLOW_TERMINAL_LOAD_DESKS` to change the load. It keeps at most 144 terminals open; stay at six Desks or fewer on macOS, which allows 511 terminals for the whole machine. When it finds a bug, add a small test that always fails without the fix to `terminal/tests/host.rs`, which CI runs. Write the results in [measurements](docs/architecture/measurements.md).
 
+### Resource budget
+
+Before and after a change that runs Git more often, keeps more in memory or looks at more processes, compare the cost with the saved baseline:
+
+```sh
+node .github/scripts/desk_budget.mjs
+```
+
+It takes about four minutes on an otherwise idle Mac, uses only temporary repositories, and is not part of CI. Each measurement runs three times. The command fails and names every value whose best run is more than 10% above the baseline. The baseline holds the middle run of one chip; on another Mac, run `node .github/scripts/desk_budget.mjs save` on the older build first and do not commit that file.
+
+### Endurance trial
+
+This opens and closes Desk for many hours around the same running sessions. It is opt-in, never part of CI, and needs macOS. Build the two programs first, then prepare a folder with its own home, settings and sample repository:
+
+```sh
+node .github/scripts/release_bundle.mjs && cargo build --locked --release -p flow-web
+cd ui
+npm run endurance -- prepare /private/tmp/flow-trial ../target/release/bundle/macos/FLOW.app ../target/release/flow-web
+npm run endurance -- run /private/tmp/flow-trial 0.1 10 3 1
+```
+
+`run` takes the folder, the hours, the number of cycles, the number of questions, and `1` to start stand-ins instead of using real agents. Each cycle opens the packaged app, the development core, or one while the other runs, then quits or kills it. Two counters write a line every second, and the run fails if a line or an input is lost or repeated, a process is replaced, a Desk process is left behind, or an agent does not give the right running total within three minutes. `log.jsonl` holds every step and `report.json` the result.
+
+For a run of many hours, start it with `launchd` and `caffeinate -i`, so that closing a terminal does not end it. macOS stops background jobs from reading `~/Desktop` and `~/Documents`: copy `ui/package.json`, `ui/web/frames.ts` and `ui/endurance/` to a folder outside them first, and keep the same layout.
+
+For real agents, pass the home entries their programs need to `prepare`, for example `.codex`; they become links to your own. Start the sessions yourself with `npm run endurance -- app /private/tmp/flow-trial` and answer their trust questions, close the app, and leave out the last `1`. Questions use your own plan with the provider, so agree on their number first. Before you delete the folder, delete the links in its `home`.
+
 ### The desktop app
 
 `desk/` is the Tauri shell and `ui/` is its React interface. Run the full set above when you touch either folder, or a core function that `desk/` calls. After building the interface, open the app with `cargo run --locked -p flow-desk -- .`.
 
-Build the release app with the Tauri CLI, version 2.13.0: `cd desk && cargo tauri build -- --locked`. The shell is untested on Linux, where Tauri also needs the WebKitGTK development packages.
+Build the release app with the Tauri CLI, version 2.13.0: `node .github/scripts/release_bundle.mjs`. It removes your folder names from the binaries, prints their SHA-256, and fails when a path is left or the declared macOS version is lower than the binary needs. Add `check` to inspect an app that is already built. The shell is untested on Linux, where Tauri also needs the WebKitGTK development packages.
 
 To work on the interface, run the real Desk in a browser instead of rebuilding the app:
 

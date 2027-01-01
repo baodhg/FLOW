@@ -1,13 +1,15 @@
 #[path = "support/model_server.rs"]
 mod model_server;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
 use flow_local::runtime::LlamaServer;
+use flow_local::search::SearchQuery;
+use flow_local::text::{query_terms, terms};
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -363,6 +365,152 @@ fn diagnostics(root: &Path, questions: &[Question], coverage_by_question: &[Meas
     print_coverage("All primary files in multi-file trail", &files);
 }
 
+const MISS_LIMIT: usize = 50;
+const COMMON_WORDS: &str = "about after all also am any are back because been before being but can could did do does done down each else even ever every from get gets given had has have here him his i if into its itself just keep keeps like made make many may me might more most much my no not now off once one only other others our out over own per same shall should since so some still such than that their them then there these they this those through too two under until up us use used uses very was way we were when whether which while who whose why will without would yet you your";
+const COMMON_SYLLABLES: &str = "ai bang bao bat bi biet boi cach cai can cau chi chinh chua chuyen con cu cung da dang dau dau day dem den di dieu do dung duoi gi gia giu giua giong gom gui hai han hang hay het hien ho hoac hon hop hoi khac khi kia kieu kien lai lam lan lau lay len loai lon luc luon mang mat moi muc muon nam nao ne neu ngay nguoi nhan nhau nhieu nho nhu nhung no noi ong phai phan qua ra rang rieng sao sau so sang song tai tao tat ten theo thay them tien tiep tim tin tinh toi trang tren truoc truong truyen tu tung tuy van vao vi viec vua xa xem";
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Cause {
+    SupportingFiles,
+    CommonWords,
+    FewSharedWords,
+    OtherCode,
+}
+
+impl Cause {
+    fn label(self) -> &'static str {
+        match self {
+            Self::SupportingFiles => "Tài liệu, test hoặc cấu hình đứng trước",
+            Self::CommonWords => "Từ nối hoặc âm tiết bỏ dấu",
+            Self::FewSharedWords => "Tệp đúng có ít từ của câu hỏi",
+            Self::OtherCode => "Mã khác có cùng từ",
+        }
+    }
+}
+
+struct Miss {
+    rank: Option<usize>,
+    path: String,
+    first: BTreeSet<String>,
+    target: BTreeSet<String>,
+    cause: Cause,
+}
+
+fn is_supporting(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let code = name
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| matches!(ext, "rs" | "ts" | "tsx" | "js" | "mjs" | "py" | "go"));
+    !code
+        || path
+            .split('/')
+            .any(|part| matches!(part, "test" | "tests" | "spec" | "examples" | "docs"))
+        || name.contains("_test.")
+        || name.contains("test_")
+        || name.contains(".test.")
+        || name.contains("-spec.")
+}
+
+fn classify(
+    search: &Search,
+    first: &BTreeSet<String>,
+    target: &BTreeSet<String>,
+    vietnamese: bool,
+) -> Cause {
+    let mut common: BTreeSet<_> = query_terms(COMMON_WORDS).into_iter().collect();
+    if vietnamese {
+        common.extend(query_terms(COMMON_SYLLABLES));
+    }
+    let meaning = |words: &BTreeSet<String>| words.difference(&common).count();
+    let top = search.results.iter().take(RESULTS_PER_SEARCH);
+    if top.filter(|result| is_supporting(&result.path)).count() * 2 > RESULTS_PER_SEARCH {
+        Cause::SupportingFiles
+    } else if meaning(first) * 2 <= first.len() {
+        Cause::CommonWords
+    } else if meaning(target) <= meaning(first) {
+        Cause::FewSharedWords
+    } else {
+        Cause::OtherCode
+    }
+}
+
+fn miss(repo: &Path, question: &Question, target: &Target) -> Option<Miss> {
+    let search = search_with_limit(repo, &question.question, false, MISS_LIMIT).unwrap();
+    if search
+        .results
+        .iter()
+        .take(RESULTS_PER_SEARCH)
+        .any(|result| target.matches(result))
+    {
+        return None;
+    }
+    let found = search
+        .results
+        .iter()
+        .position(|result| target.matches(result));
+    let path = found.map(|at| search.results[at].path.clone());
+    let path = path
+        .or_else(|| target.primary.first().cloned())
+        .unwrap_or_default();
+    let query = SearchQuery::new(&question.question).unwrap();
+    let wanted: BTreeSet<_> = query.terms().iter().cloned().collect();
+    let shared = |text: &str| -> BTreeSet<_> {
+        terms(text)
+            .into_iter()
+            .filter(|word| wanted.contains(word))
+            .collect()
+    };
+    let first = search
+        .results
+        .first()
+        .map(|result| shared(&format!("{} {}", result.path, result.text)))
+        .unwrap_or_default();
+    let text = fs::read_to_string(repo.join(&path)).unwrap_or_default();
+    let target = shared(&format!("{path} {text}"));
+    let cause = classify(&search, &first, &target, question.language == "vi");
+    Some(Miss {
+        rank: found.map(|at| at + 1),
+        path,
+        first,
+        target,
+        cause,
+    })
+}
+
+fn print_misses(root: &Path, questions: &[Question]) {
+    let mut causes = BTreeMap::<Cause, usize>::new();
+    println!(
+        "| Câu | Tệp đúng | Hạng | Từ khớp ở đoạn đứng đầu | Từ khớp trong tệp đúng | Nguyên nhân |"
+    );
+    println!("|---|---|---:|---|---|---|");
+    for (index, question) in questions.iter().enumerate() {
+        let Some(target) = Target::new(question) else {
+            continue;
+        };
+        let Some(miss) = miss(&root.join(&question.repo), question, &target) else {
+            continue;
+        };
+        let rank = miss
+            .rank
+            .map_or_else(|| format!("ngoài {MISS_LIMIT}"), |rank| rank.to_string());
+        let words = |words: &BTreeSet<String>| words.iter().cloned().collect::<Vec<_>>().join(", ");
+        println!(
+            "| {}, {}, {} | `{}` | {rank} | {} | {} | {} |",
+            index + 1,
+            question.repo,
+            question.language,
+            miss.path,
+            words(&miss.first),
+            words(&miss.target),
+            miss.cause.label()
+        );
+        *causes.entry(miss.cause).or_default() += 1;
+    }
+    for (cause, count) in causes {
+        println!("{}: {count}", cause.label());
+    }
+}
+
 fn latency(times: &[u128]) -> (f64, u128) {
     let mut sorted = times.to_vec();
     sorted.sort_unstable();
@@ -476,6 +624,9 @@ fn đo_tỉ_lệ_tìm_thấy_tệp_bằng_chứng_trong_năm_đoạn_đầu() {
     }
     if measure_rank {
         diagnostics(&root, &questions, &measured);
+    }
+    if enabled("FLOW_EVAL_MISSES") {
+        print_misses(&root, &questions);
     }
 }
 

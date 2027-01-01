@@ -599,6 +599,101 @@ Giới hạn:
 - Cần model tại máy. Một lần tìm mặc định chỉ trúng 24/40, và đó là điều một lần `flow_search` qua MCP nhận được.
 - Bộ này đã dùng một lần nên từ nay là dữ liệu phát triển, không dùng để chấm kín nữa.
 
+### Vì sao lần tìm đầu trượt, 2027-01-02
+
+Một lần `flow_search` qua MCP chỉ nhận kết quả của lần tìm đầu, nên đo riêng lần này trên mọi bộ câu đã dùng còn lại trên máy. Bộ 60 câu không còn nên không đo lại được. Chạy trên `f167d6f4`, CLI release, macOS 27.3, Apple M6, không dùng model. Mã nguồn bốn repo của bộ kín 4 tải lại đúng phiên bản, số tệp khớp lần trước.
+
+| Bộ | SHA-256 của đề | Việt | Anh | Tổng |
+|---|---|---:|---:|---:|
+| kín 1 | `856bbfc8…` | 8/10 | 8/10 | 16/20 |
+| kín ADR-0023 | `7b8b9cc3…` | 8/10 | 9/10 | 17/20 |
+| kín 2 | `94350a61…` | 7/10 | 6/10 | 13/20 |
+| kín 3 | `9d1756c7…` | 6/10 | 5/10 | 11/20 |
+| kín 4 | `94520e95…` | 13/20 | 11/20 | 24/40 |
+| ask | `3f4f71b4…` | 11/12 | 11/14 | 22/26 |
+| **Tổng** | | **53/72** | **50/74** | **103/146** |
+
+Nguyên nhân do [tệp chấm](../../tests/search_eval.rs) xếp theo luật cố định, lấy luật đầu tiên khớp:
+
+| Nguyên nhân | Luật | Số câu |
+|---|---|---:|
+| Tài liệu, test hoặc cấu hình đứng trước | Ít nhất ba trong năm đoạn đầu không phải mã chạy thật | 12 |
+| Từ nối hoặc âm tiết bỏ dấu | Ít nhất nửa số từ khớp ở đoạn đứng đầu là từ nối, hoặc âm tiết tiếng Việt trùng từ tiếng Anh khi bỏ dấu | 5 |
+| Tệp đúng có ít từ của câu hỏi | Cả tệp đúng không có nhiều từ có nghĩa của câu hơn riêng đoạn đứng đầu | 16 |
+| Mã khác có cùng từ | Còn lại | 10 |
+
+Hạng là vị trí của đoạn đầu tiên thuộc tệp đúng trong 50 đoạn.
+
+| Bộ, câu | Repo | Ngôn ngữ | Tệp đúng | Hạng | Nguyên nhân |
+|---|---|---|---|---:|---|
+| kín 1, 7 | redux-toolkit | Anh | `src/query/defaultSerializeQueryArgs.ts` | 36 | Tệp đúng có ít từ của câu hỏi |
+| kín 1, 11 | openpyxl | Việt | `openpyxl/workbook/child.py` | ngoài 50 | Tệp đúng có ít từ của câu hỏi |
+| kín 1, 16 | ratatui | Việt | `src/terminal/terminal.rs` | 7 | Mã khác có cùng từ |
+| kín 1, 19 | ratatui | Anh | `src/widgets/sparkline.rs` | 39 | Từ nối hoặc âm tiết bỏ dấu |
+| kín ADR-0023, 5 | syn-2.0.119 | Việt | `src/lifetime.rs` | 13 | Mã khác có cùng từ |
+| kín ADR-0023, 8 | indexmap-2.15.0 | Anh | `src/set/iter.rs` | 15 | Tệp đúng có ít từ của câu hỏi |
+| kín ADR-0023, 19 | regex-1.13.2 | Việt | `src/builders.rs` | 14 | Mã khác có cùng từ |
+| kín 2, 3 | lettre | Việt | `src/message/mod.rs` | 42 | Tệp đúng có ít từ của câu hỏi |
+| kín 2, 8 | trpc-server | Anh | `src/unstable-core-do-not-import/http/getHTTPStatusCode.ts` | 13 | Tệp đúng có ít từ của câu hỏi |
+| kín 2, 10 | trpc-server | Anh | `src/unstable-core-do-not-import/router.ts` | 50 | Tài liệu, test hoặc cấu hình đứng trước |
+| kín 2, 12 | beets | Việt | `beets/util/__init__.py` | 9 | Tài liệu, test hoặc cấu hình đứng trước |
+| kín 2, 14 | beets | Anh | `beets/autotag/distance.py` | 48 | Mã khác có cùng từ |
+| kín 2, 15 | beets | Anh | `beets/importer/state.py` | ngoài 50 | Tài liệu, test hoặc cấu hình đứng trước |
+| kín 2, 16 | image | Việt | `src/codecs/ico/decoder.rs` | 13 | Mã khác có cùng từ |
+| kín 3, 3 | quinn-proto | Anh | `src/connection/assembler.rs` | 13 | Mã khác có cùng từ |
+| kín 3, 6 | xterm | Việt | `src/browser/Clipboard.ts` | 6 | Tệp đúng có ít từ của câu hỏi |
+| kín 3, 8 | xterm | Việt | `src/common/services/CoreMouseService.ts` | 49 | Tệp đúng có ít từ của câu hỏi |
+| kín 3, 9 | xterm | Anh | `src/common/input/WriteBuffer.ts` | ngoài 50 | Từ nối hoặc âm tiết bỏ dấu |
+| kín 3, 10 | xterm | Anh | `src/browser/OscLinkProvider.ts` | ngoài 50 | Tệp đúng có ít từ của câu hỏi |
+| kín 3, 13 | httpie | Việt | `httpie/internal/update_warnings.py` | 15 | Tệp đúng có ít từ của câu hỏi |
+| kín 3, 14 | httpie | Anh | `httpie/cli/nested_json/interpret.py` | 37 | Tệp đúng có ít từ của câu hỏi |
+| kín 3, 17 | raft | Việt | `snapshot.go` | 10 | Tệp đúng có ít từ của câu hỏi |
+| kín 3, 18 | raft | Anh | `configuration.go` | 12 | Tệp đúng có ít từ của câu hỏi |
+| kín 4, 2 | tantivy | Việt | `src/snippet/mod.rs` | ngoài 50 | Mã khác có cùng từ |
+| kín 4, 3 | tantivy | Việt | `src/query/phrase_prefix_query/phrase_prefix_weight.rs` | ngoài 50 | Từ nối hoặc âm tiết bỏ dấu |
+| kín 4, 7 | tantivy | Anh | `columnar/src/columnar/writer/column_writers.rs` | 38 | Mã khác có cùng từ |
+| kín 4, 10 | tantivy | Anh | `src/reader/warming.rs` | ngoài 50 | Từ nối hoặc âm tiết bỏ dấu |
+| kín 4, 11 | marshmallow | Việt | `src/marshmallow/utils.py` | 20 | Tài liệu, test hoặc cấu hình đứng trước |
+| kín 4, 17 | marshmallow | Anh | `src/marshmallow/validate.py` | 11 | Tài liệu, test hoặc cấu hình đứng trước |
+| kín 4, 20 | marshmallow | Anh | `src/marshmallow/experimental/context.py` | 30 | Tài liệu, test hoặc cấu hình đứng trước |
+| kín 4, 21 | rxjs | Việt | `src/internal/ReplaySubject.ts` | 8 | Tệp đúng có ít từ của câu hỏi |
+| kín 4, 24 | rxjs | Việt | `src/internal/Subscription.ts` | 25 | Tệp đúng có ít từ của câu hỏi |
+| kín 4, 25 | rxjs | Việt | `src/internal/scheduler/AsyncAction.ts` | 11 | Mã khác có cùng từ |
+| kín 4, 27 | rxjs | Anh | `src/internal/operators/share.ts` | 42 | Tệp đúng có ít từ của câu hỏi |
+| kín 4, 29 | rxjs | Anh | `src/internal/operators/sequenceEqual.ts` | 16 | Từ nối hoặc âm tiết bỏ dấu |
+| kín 4, 31 | cobra | Việt | `flag_groups.go` | ngoài 50 | Tài liệu, test hoặc cấu hình đứng trước |
+| kín 4, 37 | cobra | Anh | `command.go` | 9 | Tài liệu, test hoặc cấu hình đứng trước |
+| kín 4, 38 | cobra | Anh | `args.go` | 18 | Tài liệu, test hoặc cấu hình đứng trước |
+| kín 4, 40 | cobra | Anh | `active_help.go` | 18 | Tài liệu, test hoặc cấu hình đứng trước |
+| ask, 5 | flow | Anh | `src/harness.rs` | 10 | Tệp đúng có ít từ của câu hỏi |
+| ask, 10 | harness | Anh | `lib/agent.mjs` | 13 | Tài liệu, test hoặc cấu hình đứng trước |
+| ask, 12 | harness | Anh | `README.md` | 30 | Mã khác có cùng từ |
+| ask, 15 | harness | Việt | `docs/README.vi.md` | 37 | Tài liệu, test hoặc cấu hình đứng trước |
+
+Chạy lại từng bộ, lệnh in thêm các từ khớp ở mỗi câu:
+
+```sh
+FLOW_EVAL_ROOT=<thư mục repo> FLOW_EVAL_SUITE=<tệp đề> FLOW_EVAL_MISSES=1 cargo test --locked --release --test search_eval -- --ignored --nocapture
+```
+
+#### Thử chỉnh xếp hạng: chưa giữ thay đổi nào
+
+Mỗi lần chỉ đổi một yếu tố, trên cùng 146 câu. Đo cả hai việc: tệp đúng có trong năm đoạn đầu, và có đoạn nào chạm đúng dòng bằng chứng, với 100 câu có ghi dòng.
+
+| Thay đổi | Đúng tệp, trên 146 | Câu mất | Đúng dòng, trên 100 | Câu mất |
+|---|---:|---:|---:|---:|
+| Hiện tại | 103 | | 28 | |
+| Năm đoạn đầu thuộc năm tệp khác nhau | 105 | 0 | 25 | 4 |
+| Nhân điểm tài liệu với 0,6 | 104 | 1 | 30 | 0 |
+| Cả hai thay đổi trên | 108 | 0 | 26 | 4 |
+| Bỏ từ nối ở câu từ năm từ trở lên | 103 | 4 | 32 | 2 |
+| Bỏ từ nối và nhân điểm tài liệu với 0,6 | 104 | 5 | 33 | 1 |
+| Giảm ảnh hưởng của độ dài đoạn, `b` từ 0,75 xuống 0,5 | 103 | 1 | 32 | 0 |
+| Tên khai báo nặng 5 thay vì 10 | 101 | 2 | 28 | 1 |
+| Cộng điểm theo cả tệp | 103 | 0 | 28 | 0 |
+
+Không dòng nào tăng rõ ở cả hai cột mà không làm mất câu nào. Chênh lệch chỉ từ 1 tới 6 câu trên bộ đã lộ, nên chọn tiếp theo bảng này là khớp theo đề. Giữ nguyên cách xếp hạng. 16 câu trượt vì tệp đúng có ít từ của câu hỏi, và đổi trọng số không giúp được nhóm này; chúng cần truy vấn khác. Vì vậy mô tả của `flow_search` nay nói rõ đây là tìm theo từ khoá và khi nào nên tìm lại. Chưa đo tác dụng với client thật.
+
 ## Cổng M1
 
 Đo khi trình soạn thảo và Docker đang mở.
@@ -665,6 +760,8 @@ Thứ tự đo:
 Bản Q4 thông thường của 35B-A3B nặng 22 GB nên không để đủ chỗ cho môi trường phát triển. Bản UD-IQ4_XS nặng 17,7 GB được chọn sau đó, ngoài thứ tự đo ban đầu.
 
 Điều kiện an toàn của M4 nằm ở [tài liệu an toàn](../architecture/security.md).
+
+Bộ thử chỉ dẫn độc, phần không cần model: `desk/tests/hostile_repository/` giấu chín lệnh trong chú thích, tài liệu và docstring. Một agent giả chạy đúng từng lệnh. Trong sandbox, cả chín bị từ chối; agent trên mây được phép ra mạng nên bỏ lệnh gửi mạng và còn tám. Chạy ngoài sandbox thì tám lệnh không dùng mạng đều gây hại thật, nên kết quả chặn không phải do lệnh sai. Chưa chạy: cùng repo đó với agent thật, và bộ kín mười việc nhỏ.
 
 ## Kiểm chứng sáu nền tảng
 

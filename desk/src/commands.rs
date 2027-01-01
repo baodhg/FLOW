@@ -25,6 +25,7 @@ use crate::agents::{AgentLaunchFailure, AgentList, AgentSessionInfo};
 use crate::answer::{Answer, answer};
 use crate::ask::{AskEvent, AskRequest, AskSessions, HarnessStatus};
 use crate::branches::BranchStatus;
+use crate::closed_paths::ClosedPaths;
 use crate::folder::{OpenedFolder, Selection};
 use crate::folder_changes::{self, FolderChanges};
 use crate::inbox::{InboxSettings, InboxState};
@@ -686,6 +687,34 @@ pub fn save_agent_launch<R: Runtime>(
             .registry
             .save_launch(&change, |review| confirmation.ask(&app, review))?;
         agents.registry.list()
+    })
+}
+
+#[tauri::command(async)]
+pub fn read_closed_paths(settings: State<'_, SettingsFile>) -> Answer<ClosedPaths> {
+    answer("read_closed_paths", |_| ClosedPaths::read(&settings))
+}
+
+#[tauri::command(async)]
+pub fn close_path_to_agents(
+    path: String,
+    settings: State<'_, SettingsFile>,
+) -> Answer<ClosedPaths> {
+    answer("close_path_to_agents", |_| {
+        ClosedPaths::close(&settings, &path)
+    })
+}
+
+#[tauri::command(async)]
+pub fn open_path_to_agents<R: Runtime>(
+    path: String,
+    app: AppHandle<R>,
+    settings: State<'_, SettingsFile>,
+    confirmation: State<'_, Confirmation<R>>,
+) -> Answer<ClosedPaths> {
+    answer("open_path_to_agents", |_| {
+        let _turn = confirmation.turn()?;
+        ClosedPaths::open(&settings, &path, |review| confirmation.ask(&app, review))
     })
 }
 

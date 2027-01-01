@@ -32,10 +32,10 @@ Người dùng chốt ngày 2026-12-31 cho các bản tiếp theo, tới khi có
 
 Chép danh sách này vào PR `chore: release vX.Y.Z` và ghi kết quả từng mục. Mục nào không đạt thì chưa phát hành.
 
-1. **Commit:** chọn một commit trên `main` và ghi mã đầy đủ. Mọi kiểm tra dưới đây chạy trên đúng commit đó.
-2. **CI:** job Ubuntu xanh. Job macOS xanh, hoặc bị huỷ vì không có máy và đã chạy đủ lệnh trên máy Mac.
-3. **Dựng sạch:** clone mới vào thư mục trống, thư mục nhà và cache riêng, làm đúng các lệnh trong README, cả Desk lẫn `flow-local`.
-4. **Dựng lại:** làm lại bước 3 ở cùng đường dẫn, so SHA-256 từng tệp.
+1. **Commit:** chọn một commit trên `main` và ghi mã đầy đủ. Mọi kiểm tra dưới đây chạy trên đúng commit đó. Ghi phiên bản Rust ở `rust-toolchain.toml` và Node.js ở `.nvmrc`; kết quả của `rustc --version` và `node --version` phải khớp.
+2. **CI:** job Ubuntu xanh. Job macOS xanh, hoặc bị huỷ vì không có máy và đã chạy đủ lệnh trên máy Mac. `node .github/scripts/dependency_advisories.mjs` thoát với mã 0; mã 2 là chưa kiểm được, phải chạy lại.
+3. **Dựng sạch:** clone mới vào thư mục trống, thư mục nhà và cache riêng. Chạy `npm ci` trong `ui/` rồi `node .github/scripts/release_bundle.mjs`; lệnh phải thoát 0.
+4. **Dựng lại:** làm lại bước 3 ở đường dẫn khác, so SHA-256 từng tệp.
 5. **Chạy thử:** mở app bằng thư mục nhà trống với một repo tạm; chạy `flow-local doctor` và `search`. Không có lỗi ra stderr.
 6. **Đổi bản:** mở phiên bằng bản trước, thay app, kiểm mã phiên, PID và trạng thái shell. Lùi về bản trước rồi kiểm lại. Lặp lại một lần với app bị SIGKILL.
 7. **Nhìn bằng mắt:** mở app đóng gói, chạy một agent và một terminal, soát diff.
@@ -65,14 +65,30 @@ Commit `45a04692b92fedfe6f218ad666e6250671c23508`, Apple M6, macOS 27.3, Rust 1.
 
 Hai app được mở ở nền bằng thư mục nhà riêng. Phiên do binary của gói cũ giữ, nhưng do chương trình thử mở chứ không bấm trong app, nên lượt này không kiểm đường mở qua `launchd`. Đường đó đã chạy trong lượt [ngủ qua đêm](../architecture/measurements.md#ngủ-qua-đêm-2026-12-31).
 
+## Dựng ở hai đường dẫn, 2027-01-01
+
+Hai bản sao cùng mã, một trong thư mục nhà và một ở `/private/tmp/flow-second-place`, mỗi bản dựng bằng `release_bundle.mjs` trong thư mục `target` riêng. Apple M6, macOS 27.3, Rust 1.100.1, Node.js 24.24.0, Tauri CLI 2.13.0. Hai lượt dựng dùng chung cache Cargo của máy.
+
+| Cờ khi dựng | Đường dẫn máy dựng trong gói | Hai bản khác nhau |
+|---|---|---|
+| Chỉ đổi tiền tố đường dẫn | Không còn | 48 byte mỗi binary: UUID do linker đặt và phần chữ ký tính theo nó |
+| Thêm `-Wl,-S` để linker bỏ thông tin gỡ lỗi | Không còn | Không khác byte nào |
+
+| Tệp | Cỡ | SHA-256 ở cả hai đường dẫn |
+|---|---:|---|
+| `FLOW.app/Contents/MacOS/flow-desk` | 20.578.400 byte | `01ce46a3839efe5a53578349a04310e8b1ad84f9f5e29209ce574215d15beaab` |
+| `FLOW.app/Contents/Info.plist` | | `1045130e40be7fa5b84e8430813b6bf09ec2ce7ee0256ac2f7569b8cd89d6410` |
+| `FLOW.app/Contents/Resources/icon.icns` | | `89e44b78fe20807975504085816742f968ffc4be23b204de2b0b8c25e2051da6` |
+| `flow-local` | 5.293.088 byte | `a2bd232b24d19e2d59038e69e5f20648485f8c81270c1a36019a8d70ca252f14` |
+
+Lệnh dựng thường trong README không đổi tiền tố, nên app tự dựng để dùng vẫn chứa đường dẫn của máy. Đừng gửi app đó cho người khác.
+
 ## Điều còn mở
 
 | Việc | Vì sao chưa phát được app | Cần gì |
 |---|---|---|
 | Ký Developer ID và notarize | App dựng ra chỉ có chữ ký do linker tạo, cả gói chưa được ký; macOS từ chối khi kiểm bằng `spctl` | Tài khoản Apple Developer, bước ký và kiểm theo ADR-0017 |
-| Đường dẫn trong binary | Binary chứa đường dẫn của thư mục dựng và cache Cargo. Dựng trong thư mục nhà thì lộ tên người dùng của máy | Dựng ở đường dẫn trung tính hoặc xoá tiền tố đường dẫn, rồi kiểm lại |
-| Bản macOS tối thiểu | `Info.plist` ghi 10.13 còn binary cần 11.0; mới thử trên 27.3 | Chọn bản tối thiểu và thử trên đúng bản đó |
+| Bản macOS tối thiểu | Người dùng chốt 11.0 ngày 2027-01-01 vì đó là mức thấp nhất binary nhận (`minos` 11.0). `release_bundle.mjs` dừng khi `Info.plist` và binary ghi khác nhau. Mới thử trên 27.3 | Thử trên một máy chạy đúng 11.0 |
 | Mac Intel | Chưa dựng, chưa thử | Quyết định có hỗ trợ hay không, và máy để thử |
 | Desk trên Linux, FLOW trên Windows | Chưa thử | Quyết định riêng |
 | Cài bản mới ngay trong Desk | REQ-044 mới là đề xuất | Người dùng chốt REQ-044 sau khi ký được |
-| Dựng lại ở đường dẫn khác | Chưa thử hash có giữ nguyên không | Làm cùng việc xoá tiền tố đường dẫn |

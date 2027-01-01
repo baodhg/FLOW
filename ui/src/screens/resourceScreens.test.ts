@@ -118,11 +118,30 @@ test("bảng mở thì số lớn theo mẫu vừa đo, không đợi điểm k�
   assert.match(draw(screens.ResourceDetails, { metric: "cpu", data }), /73/);
 });
 
-test("bảng CPU để tải, nhiệt độ và thời gian bật máy mỗi thứ một hàng", () => {
-  const data = { ...measured([sample(0, 10, 10)]), facts: { load: [2.5, 2.5, 4.6], booted_at: null, volume: null } };
-  const rows = /<dl class="resource-legend resource-rows">.*?<\/dl>/s.exec(draw(screens.ResourceDetails, { metric: "cpu", data }))?.[0] ?? "";
-  assert.equal(rows.match(/<dt>/g)?.length, 3);
-  assert.match(rows, /2,5 · 2,5 · 4,6/);
+test("bảng CPU ghi tải 1, 5, 15 phút thành ba ô riêng, mỗi ô có nhãn và mức", () => {
+  const cpu = { user: 10, system: 5, cores: Array(4).fill(15) };
+  const data = { ...measured([{ ...sample(0, 10, 10), cpu }]), facts: { load: [2.5, 4.5, 8.6], booted_at: null, volume: null } };
+  const markup = draw(screens.ResourceDetails, { metric: "cpu", data });
+  assert.match(markup, /<dt>1 phút<\/dt><dd data-level="good">2,5<\/dd>/);
+  assert.match(markup, /<dt>5 phút<\/dt><dd data-level="high">.*?4,5<\/dd>/);
+  assert.match(markup, /<dt>15 phút<\/dt><dd data-level="danger">.*?8,6<\/dd>/);
+  assert.match(markup, /4 nhân/);
+  assert.doesNotMatch(markup, / · /);
+});
+
+test("số ở mức cao hoặc nguy hiểm có dấu và chữ đọc được, không chỉ đổi màu", () => {
+  const markup = draw(screens.ResourceDetails, { metric: "cpu", data: measured([sample(0, 97, 10)]) });
+  assert.match(markup, /class="resource-big" data-level="danger"><i class="resource-warning"><\/i><span class="fl-hidden">Nguy hiểm <\/span>97/);
+  const calm = draw(screens.ResourceDetails, { metric: "cpu", data: measured([sample(0, 12, 10)]) });
+  assert.match(calm, /class="resource-big" data-level="good">12</);
+});
+
+test("RAM đầy mà macOS báo áp lực bình thường thì không tô đỏ", () => {
+  const point = sample(0, 10, 10);
+  const full = { ...point, memory: { ...point.memory, used: 31 * GIB } };
+  const shown = (pressure: string) => draw(screens.ResourceDetails, { metric: "memory", data: measured([full], pressure) });
+  assert.match(shown("normal"), /class="resource-big" data-level="good"/);
+  assert.match(shown("critical"), /class="resource-big" data-level="danger"/);
 });
 
 test("bảng GPU hiện số của mẫu vừa đo, mẫu chưa có GPU thì lấy số đọc gần nhất", () => {
@@ -135,8 +154,9 @@ test("bảng GPU hiện số của mẫu vừa đo, mẫu chưa có GPU thì l�
 test("RAM ghi phần trăm đang dùng và phần trăm áp lực", () => {
   const data = { ...measured([sample(0, 10, 10)]), pressure_percent: 26 };
   const markup = draw(screens.ResourceDetails, { metric: "memory", data });
-  assert.match(markup, /Đang dùng<\/span><b>50%/);
-  assert.match(markup, /Bình thường 26%/);
+  assert.match(markup, /Đang dùng<\/span><b data-level="good">50%/);
+  assert.match(markup, /Áp lực<\/dt><dd data-level="good">Bình thường<\/dd>/);
+  assert.match(markup, /Mức áp lực<\/dt><dd data-level="good">26%<\/dd>/);
 });
 
 test("bảng RAM để áp lực và Swap ở hàng riêng dưới biểu đồ, đầu bảng chỉ còn phần trăm đang dùng", () => {
@@ -144,8 +164,8 @@ test("bảng RAM để áp lực và Swap ở hàng riêng dưới biểu đồ,
   const header = /<header>.*?<\/header>/s.exec(markup)![0];
   assert.equal(header.match(/class="resource-fact"/g)?.length, 1);
   assert.doesNotMatch(header, /Swap|Áp lực/);
-  assert.match(markup, /Áp lực<\/dt><dd>Bình thường 26%/);
-  assert.match(markup, /Swap<\/dt><dd>1,0 GB/);
+  assert.match(markup, /Áp lực<\/dt><dd data-level="good">Bình thường</);
+  assert.match(markup, /Swap<\/dt><dd data-level="good">1,0 GB/);
 });
 
 test("tổng RAM tròn số thì không kèm phần thập phân ở cả hai ngôn ngữ", () => {
@@ -209,8 +229,18 @@ test("đo kết nối phân biệt có phản hồi, mất phản hồi và lỗ
 test("số lớn đổi ngay, không có hiệu ứng lật che mất số", () => {
   const data = { ...measured([sample(2, 10, 10), sample(0, 20, 10)]), current: sample(0, 73, null) };
   const markup = draw(screens.ResourceDetails, { metric: "cpu", data });
-  assert.match(markup, /class="resource-big">73</);
+  assert.match(markup, /class="resource-big" data-level="high">.*?73</);
   assert.doesNotMatch(markup, /fl-roll/);
+});
+
+test("macOS che địa chỉ đang dùng thì hiện địa chỉ gốc với nhãn riêng, không gọi là địa chỉ đang dùng", () => {
+  const link = { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: null, is_hardware_address_hidden: true, factory_address: "02:00:00:00:00:07", addresses: [], received: 1, sent: 1 };
+  const hidden = draw(screens.LinkDetails, { link });
+  assert.match(hidden, /title="macOS không cho FLOW đọc địa chỉ Wi-Fi đang dùng"><dt>MAC gốc của máy<\/dt><dd>02:00:00:00:00:07/);
+  assert.doesNotMatch(hidden, /Địa chỉ MAC/);
+  const known = draw(screens.LinkDetails, { link: { ...link, hardware_address: "02:00:00:00:00:01", is_hardware_address_hidden: false } });
+  assert.match(known, /Địa chỉ MAC<\/dt><dd>02:00:00:00:00:01/);
+  assert.doesNotMatch(known, /MAC gốc/);
 });
 
 test("địa chỉ IPv6 ghi đúng là IPv6, không ghi là IP nội bộ", () => {
