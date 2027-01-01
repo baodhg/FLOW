@@ -47,7 +47,7 @@ Desk đã dùng được và vẫn đang làm tiếp. Phần đã có:
 | Thống kê token | Xem số token từ nhật ký trên máy của những agent được hỗ trợ, sau khi bạn bật từng nguồn |
 | Kiểm tra bản mới | Nhận thông báo khi có bản mới. FLOW không tự tải hay cài |
 
-Các mục Model, Chia sẻ, Harness và Swap trên thanh trạng thái của Desk còn là dữ liệu mẫu và có ghi rõ.
+Các mục Chia sẻ và Harness trên thanh trạng thái của Desk còn là dữ liệu mẫu và có ghi rõ.
 
 ### AI local
 
@@ -289,7 +289,6 @@ Phần còn là hướng đi:
 
 - Hook, lịch sử phiên và thống kê token chưa nằm trong hợp đồng adapter. Mỗi phần có bộ đọc riêng và phải làm thêm cho agent mới.
 - Adapter được biên dịch cùng FLOW. Chưa cài được adapter dưới dạng plugin.
-- Agent trong Desk chưa tự nhận ngữ cảnh FLOW MCP theo đúng worktree của mình. Bạn cấu hình server MCP của FLOW cho từng repo.
 - Bản bàn giao do bạn lưu và xem lại. Chưa agent nào tự nhận việc từ đó.
 
 Đọc thêm [kiến trúc](docs/architecture/overview.md) và [an toàn](docs/architecture/security.md).
@@ -307,6 +306,7 @@ Với Desk:
 - Agent trên mây bạn chạy gửi mã tới nhà cung cấp của nó. Desk ghi tên nhà cung cấp của từng agent, [bảng adapter](#adapter-agent-hiện-có) cũng liệt kê. Server MCP bạn thêm cũng có thể nhận dữ liệu.
 - Mặc định Desk kiểm tra bản mới trên github.com. Desk không gửi phiên bản, hệ điều hành hay mã máy, và bạn tắt được việc này.
 - Khi cửa sổ đang hiện, Desk đọc PR và trạng thái CI của nhánh bạn đang xem trên github.com bằng đăng nhập `gh` của bạn. GitHub thấy repo, tên nhánh và mã commit đã push. Bạn tắt được việc này.
+- Đo kết nối mặc định tắt. Khi bạn bật, Desk gửi một gói ping tới `1.1.1.1` mỗi 10 giây trong lúc chạy, kể cả khi cửa sổ đã đóng. Cloudflare, bên giữ địa chỉ đó, thấy địa chỉ IP của bạn.
 - Cài đặt và tối đa 200 mục hộp tin được lưu trên máy. Nội dung terminal chỉ giữ trong bộ nhớ.
 
 FLOW Harness là phần tuỳ chọn. Có nó thì ngữ cảnh kèm luật, plan và ghi nhớ của dự án.
@@ -328,9 +328,7 @@ Các số này thuộc về đúng những bản dựng đó, bản hiện tại
 
 Những phần dưới đây chưa có:
 
-- FLOW MCP trong Desk đi theo worktree của từng phiên agent.
 - Adapter cho nhiều agent hơn.
-- Tìm kiếm tốt hơn, để câu hỏi tiếng Việt tìm được mã tiếng Anh.
 - Agent của chính FLOW đề xuất thay đổi, chạy test rồi chờ bạn duyệt.
 - Tiếp tục nhiệm vụ từ plan và bản bàn giao của agent khác.
 - Cùng giao diện đó trong trình duyệt, chạy từ localhost.

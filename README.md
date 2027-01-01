@@ -47,7 +47,7 @@ Desk is usable today and still in progress. This is what works now:
 | Token usage | See token counts from the local logs of supported agents, after you turn each source on |
 | Update check | Get a notice when a new version is out. FLOW never downloads or installs it for you |
 
-The Model, Sharing, Harness and Swap items in Desk's status bar still show sample data and are labelled that way.
+The Sharing and Harness items in Desk's status bar still show sample data and are labelled that way.
 
 ### Local AI
 
@@ -289,7 +289,6 @@ What is still a direction:
 
 - Hooks, session history and token usage are not part of the adapter contract. Each has its own reader and needs separate work for a new agent.
 - Adapters are compiled into FLOW. You cannot install one as a plugin.
-- Agents in Desk do not yet get FLOW's MCP context for their own worktree automatically. You set up FLOW's MCP server for one repository at a time.
 - Handoffs are saved and reviewed by you. No agent picks one up on its own.
 
 Read the [architecture](docs/architecture/overview.md) and [security model](docs/architecture/security.md) (in Vietnamese).
@@ -307,6 +306,7 @@ For Desk:
 - Cloud agents you run send code to their providers. Desk names the provider for each agent, and the [adapter table](#agent-adapters-available-today) lists them. MCP servers you add can also receive data.
 - Desk checks github.com for a new version by default. It does not send your version, operating system or a machine ID, and you can turn the check off.
 - While its window is visible, Desk reads the pull request and CI state of the branch you are viewing from github.com through your `gh` login. GitHub sees the repository, the branch name and the pushed commit IDs. You can turn this off.
+- Connection checks are off by default. When you turn them on, Desk sends one ping to `1.1.1.1` every 10 seconds while it runs, even with the window closed. Cloudflare, which runs that address, sees your IP address.
 - Settings and up to 200 inbox items are stored on your machine. Terminal content stays in memory.
 
 FLOW Harness is optional. With it, context includes your project's rules, plans and memory.
@@ -328,9 +328,7 @@ These numbers belong to those builds, and current builds can differ. A matching 
 
 None of these are available yet:
 
-- Desk's FLOW MCP connection follows the worktree of each agent session.
 - Adapters for more agents.
-- Better search, so a question in Vietnamese finds code written in English.
 - FLOW's own agent proposes changes and runs tests, then waits for your approval.
 - Continue a task from another agent's plan and handoff.
 - The same interface in your browser, served from localhost.
