@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { WindowBoundary } from "./screens/RenderBoundary";
 import "./kit/fonts.css";
 import "./kit/tokens.css";
 import "./kit/kit.css";
@@ -15,5 +16,10 @@ import "./screens/activity.css";
 import "./screens/history.css";
 import "./screens/ask.css";
 import "./screens/resource-panel.css";
+import "./screens/render-failure.css";
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <WindowBoundary theme={null}>
+    <App />
+  </WindowBoundary>,
+);

@@ -7,6 +7,7 @@ import { Button, CodeSearchIcon, FolderIcon, PageHeader, RefreshIcon, StatusIcon
 import type { Command } from "./kit";
 import { AgentUsage } from "./screens/AgentUsage";
 import { AppStatus } from "./screens/AppStatus";
+import { RenderBoundary } from "./screens/RenderBoundary";
 import { Overview } from "./screens/Overview";
 import { MODULE_ICONS, SettingsPage } from "./screens/SettingsPage";
 import { ActivityRail, VIEWS } from "./screens/SideBars";
@@ -159,37 +160,41 @@ function Desk() {
                   )
                 }
               />
-              {view === "settings" ? (
-                <SettingsPage
-                  updates={updates}
-                  module={module}
-                  onModule={setModule}
-                  overrides={overrides}
-                  onOverrides={setOverrides}
-                  repos={folder ? [folder.path] : []}
-                  onResetLayout={resetLayout}
-                  agents={agents}
-                />
-              ) : (
-                <div className="au-page">
-                  <AgentUsage>
-                    <Button
-                      icon={<CodeSearchIcon />}
-                      onClick={() => {
-                        setRight((layout) => ({ ...layout, panel: "search", isOpen: true }));
-                        setView("workspace");
-                      }}
-                    >
-                      {t("codeSearch")}
-                    </Button>
-                  </AgentUsage>
-                  <Overview lastRead={lastRead} />
-                </div>
-              )}
+              <RenderBoundary resetKey={view} area={VIEWS[view].title}>
+                {view === "settings" ? (
+                  <SettingsPage
+                    updates={updates}
+                    module={module}
+                    onModule={setModule}
+                    overrides={overrides}
+                    onOverrides={setOverrides}
+                    repos={folder ? [folder.path] : []}
+                    onResetLayout={resetLayout}
+                    agents={agents}
+                  />
+                ) : (
+                  <div className="au-page">
+                    <AgentUsage>
+                      <Button
+                        icon={<CodeSearchIcon />}
+                        onClick={() => {
+                          setRight((layout) => ({ ...layout, panel: "search", isOpen: true }));
+                          setView("workspace");
+                        }}
+                      >
+                        {t("codeSearch")}
+                      </Button>
+                    </AgentUsage>
+                    <Overview lastRead={lastRead} />
+                  </div>
+                )}
+              </RenderBoundary>
             </div>
           )}
         </div>
-        <AppStatus folder={folder ?? undefined} lastRead={lastRead} overrides={overrides} onSettings={openSettings} />
+        <RenderBoundary area={t("statusBar")}>
+          <AppStatus folder={folder ?? undefined} lastRead={lastRead} overrides={overrides} onSettings={openSettings} />
+        </RenderBoundary>
       </div>
       <TooltipLayer />
     </main>

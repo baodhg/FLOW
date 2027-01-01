@@ -473,6 +473,7 @@ const handlers: Record<string, Handler> = {
     return null;
   },
   read_interface: () => interfaceState,
+  hide_secrets: ({ text }) => text,
   save_interface: ({ name, value }) => {
     interfaceState[String(name)] = value;
     localStorage.setItem("flow-preview-interface", JSON.stringify(interfaceState));

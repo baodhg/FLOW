@@ -93,6 +93,7 @@ const COMMANDS: &[&str] = &[
     "list_files",
     "read_interface",
     "save_interface",
+    "hide_secrets",
     "read_agent_usage",
     "set_usage_source",
     "list_past_sessions",

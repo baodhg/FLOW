@@ -618,6 +618,11 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/resourceScreens.test.ts` | Test dải đo và chi tiết chỉ số |
 | `ui/src/screens/useResources.ts` | Hỏi lại số đo, danh sách ứng dụng và trạng thái model theo nhịp |
 | `ui/src/screens/resource-panel.css` | Kiểu của bảng tài nguyên và dải đo |
+| `ui/src/screens/RenderBoundary.tsx` | Khoanh lỗi dựng màn vào đúng panel, tab, hộp thoại hoặc cửa sổ và hiện nguyên nhân đã che secret |
+| `ui/src/screens/renderBoundary.test.ts` | Test panel hỏng không kéo đổ phần còn lại, thử lại và lỗi toàn cửa sổ |
+| `ui/src/screens/render-failure.css` | Kiểu của thông báo lỗi dựng màn |
+| `ui/src/screens/fakeDom.ts` | DOM giả đủ để React dựng và bấm nút trong test |
+| `ui/src/thrownText.ts` | Đổi giá trị bị ném thành câu đọc được |
 | `ui/src/screens/FailureNotice.tsx` | Lỗi của lõi kèm lời giải thích |
 | `ui/src/screens/SettingsPage.tsx` | Màn Cài đặt |
 | `ui/src/screens/settingsCatalog.ts` | Danh sách module và mục cài đặt |

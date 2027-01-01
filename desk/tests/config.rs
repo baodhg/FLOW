@@ -159,6 +159,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-remove-agent-worktree",
                 "allow-resize-terminal",
                 "allow-save-interface",
+                "allow-hide-secrets",
                 "allow-save-agent-launch",
                 "allow-search-stream",
                 "allow-cancel-search",
@@ -186,6 +187,7 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
             BTreeSet::from([
                 "allow-close-resources",
                 "allow-fit-resources",
+                "allow-hide-secrets",
                 "allow-resource-apps",
                 "allow-resource-device",
                 "allow-read-connection",

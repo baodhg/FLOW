@@ -816,6 +816,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `ids` của `mark_inbox_read` | Mã các mục chuyển sang đã đọc; mã không còn thì bỏ qua |
 | `settings` của `save_inbox_settings` | Toàn bộ `InboxSettings`, lưu dưới khoá `inbox` của tệp cài đặt; chỉ ghi mục khác mặc định |
 | `name`, `value` của `save_interface` | Tên và giá trị một phần bố cục, lưu dưới khoá `interface` của tệp cài đặt; `null` là xoá |
+| `text` của `hide_secrets` | Nguyên nhân lỗi giao diện trước khi hiện; trả cùng văn bản với dòng có thể chứa secret thay bằng `[redacted]` |
 | `settings["appearance.language"]` | Ngôn ngữ giao diện: `en` hoặc `vi`. Không có khoá hoặc giá trị lạ là `en` |
 
 ### Lớp bọc chung

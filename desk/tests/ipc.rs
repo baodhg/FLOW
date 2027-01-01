@@ -388,6 +388,15 @@ fn lệnh_ngoài_capability_cửa_sổ_khác_và_trang_lạ_bị_từ_chối() {
     assert!(invoke(&other, "tauri://localhost", "search_stream", json!({})).is_err());
 }
 
+#[test]
+fn nguyên_nhân_lỗi_giao_diện_được_che_secret_trước_khi_hiện() {
+    let desk = Desk::open(None);
+    let fake = format!("ghp_{}", "a".repeat(36));
+    let text = format!("TypeError: rows is undefined\ncannot parse {fake}");
+    let shown = desk.call("hide_secrets", json!({ "text": text })).unwrap();
+    assert_eq!(shown, "TypeError: rows is undefined\n[redacted]");
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn bảng_tài_nguyên_không_đọc_được_mã_còn_cửa_sổ_chính_chỉ_đọc_thêm_số_đo() {
@@ -414,6 +423,10 @@ fn bảng_tài_nguyên_không_đọc_được_mã_còn_cửa_sổ_chính_chỉ_�
     assert_eq!(
         from_panel("read_connection", json!({})).unwrap()["enabled"],
         false
+    );
+    assert_eq!(
+        from_panel("hide_secrets", json!({ "text": "no rows" })).unwrap(),
+        "no rows"
     );
     assert!(from_panel("set_connection_checks", json!({ "enabled": true })).is_err());
     assert!(from_panel("read_file", json!({ "path": "a.ts" })).is_err());
