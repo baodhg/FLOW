@@ -166,6 +166,7 @@ function CpuDetails({ data, sample, chart }: DetailsProps) {
         </div>
       )}
       <Facts
+        isList
         rows={[
           [t("load1515Minutes"), data.facts.load?.map((value) => decimalText(value)).join(" · ")],
           [t("temperature"), degrees(device.data?.processor_temperature)],

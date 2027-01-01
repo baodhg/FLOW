@@ -117,6 +117,13 @@ test("bảng mở thì số lớn theo mẫu vừa đo, không đợi điểm k�
   assert.match(draw(screens.ResourceDetails, { metric: "cpu", data }), /73/);
 });
 
+test("bảng CPU để tải, nhiệt độ và thời gian bật máy mỗi thứ một hàng", () => {
+  const data = { ...measured([sample(0, 10, 10)]), facts: { load: [2.5, 2.5, 4.6], booted_at: null, volume: null } };
+  const rows = /<dl class="resource-legend resource-rows">.*?<\/dl>/s.exec(draw(screens.ResourceDetails, { metric: "cpu", data }))?.[0] ?? "";
+  assert.equal(rows.match(/<dt>/g)?.length, 3);
+  assert.match(rows, /2,5 · 2,5 · 4,6/);
+});
+
 test("RAM ghi phần trăm đang dùng và phần trăm áp lực", () => {
   const data = { ...measured([sample(0, 10, 10)]), pressure_percent: 26 };
   const markup = draw(screens.ResourceDetails, { metric: "memory", data });
