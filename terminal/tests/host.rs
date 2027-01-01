@@ -613,7 +613,12 @@ fn bản_cũ_không_cấp_số_vẫn_dùng_được_nhưng_không_được_coi_l
         let mut replaced = UnixStream::connect(&socket)?;
         let claimed = ask(&mut replaced, r#"{"do":"claim","version":1}"#)?;
         assert_eq!(claimed.contains(r#""claim":"#), !is_old, "{claimed}");
-        replaced.shutdown(std::net::Shutdown::Both)?;
+        if is_old {
+            replaced.shutdown(std::net::Shutdown::Write)?;
+            replaced.read_to_end(&mut Vec::new())?;
+        } else {
+            replaced.shutdown(std::net::Shutdown::Both)?;
+        }
         let next = hosted(place)?;
         let adopted = next.adopt()?;
         assert_eq!(adopted.failures.len(), 0);
