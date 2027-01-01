@@ -1,0 +1,26 @@
+name: dependencies
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  pull_request:
+    paths:
+      - Cargo.lock
+      - ui/package-lock.json
+      - .github/accepted_advisories.json
+      - .github/scripts/dependency_advisories.mjs
+      - .github/workflows/dependencies.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: node .github/scripts/dependency_advisories.mjs

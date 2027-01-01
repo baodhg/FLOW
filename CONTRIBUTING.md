@@ -140,6 +140,16 @@ cargo test --locked -p flow-local -p flow-terminal
 node --test .github/scripts/*.test.mjs
 ```
 
+### Security advisories
+
+A weekly workflow, and every pull request that changes a lock file, asks [OSV](https://osv.dev) about each package in `Cargo.lock` and `ui/package-lock.json`. Run the same check with:
+
+```sh
+node .github/scripts/dependency_advisories.mjs
+```
+
+It sends package names and versions, nothing else. Exit code 1 means a package has an advisory that nobody accepted, or that an accepted one needs another look. Exit code 2 means the check could not be made, which is not the same as clean. Upgrade or remove the package when you can. Otherwise add it to `.github/accepted_advisories.json` with the reason and a date to look again.
+
 ### Expensive tests
 
 Tests marked `#[ignore]` measure or stress something for a long time. CI never runs them. Before you change how terminals are hosted, run the load test on its own, because a busy machine changes the numbers:

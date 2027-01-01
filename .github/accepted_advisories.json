@@ -1,0 +1,8 @@
+[
+  {
+    "id": "RUSTSEC-2026-0543",
+    "package": "chrono",
+    "reason": "unmaintained, and only named in Cargo.lock: no FLOW build compiles it",
+    "review_by": "2027-04-01"
+  }
+]
