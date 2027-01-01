@@ -924,6 +924,42 @@ mod tests {
         );
     }
 
+    fn sampled_descriptors() -> u32 {
+        pidinfo::<BSDInfo>(std::process::id() as i32, 0)
+            .unwrap()
+            .pbi_nfiles
+    }
+
+    #[test]
+    #[ignore = "measures discovery using five local fixtures with no transcript bytes"]
+    fn đo_dò_bản_ghi_khi_năm_phiên_chưa_mở_log() {
+        for folders in [1, 64, 256] {
+            let mut crowd = Crowd::new(5);
+            for id in 1..folders {
+                fs::create_dir(crowd.folder.path().join("projects").join(id.to_string())).unwrap();
+            }
+            let before = sampled_descriptors();
+            let mut peak = before;
+            let mut samples = Vec::new();
+            for _ in 0..32 {
+                let started = std::time::Instant::now();
+                let (taken, shown) = crowd.tick();
+                samples.push(started.elapsed().as_micros());
+                assert_eq!(taken, 0);
+                assert_eq!(shown.len(), 5);
+                assert!(shown.values().all(Option::is_none));
+                peak = peak.max(sampled_descriptors());
+            }
+            samples.sort_unstable();
+            println!(
+                "5 sessions, {folders} folders, 32 ticks, 0 parsed bytes, median {} µs, longest {} µs, sampled descriptors before {before}, peak {peak}, after {}",
+                samples[16],
+                samples[31],
+                sampled_descriptors()
+            );
+        }
+    }
+
     #[test]
     #[ignore = "measures time; run in release with --ignored --nocapture"]
     fn đo_một_nhịp_khi_nhiều_phiên_cùng_tồn() {
@@ -934,11 +970,20 @@ mod tests {
         (0..count).for_each(|id| crowd.append(id, &text));
         let mut ticks = Vec::new();
         let mut most = 0;
+        let initial = text.len() as u64 * count;
+        let before = sampled_descriptors();
+        let mut peak = before;
+        let mut processed = 0;
+        let mut backlog = Vec::new();
         loop {
             let started = std::time::Instant::now();
             let (taken, shown) = crowd.tick();
             ticks.push(started.elapsed().as_micros());
             most = most.max(taken);
+            assert!(taken <= TICK_BYTES);
+            processed += taken;
+            backlog.push(initial.saturating_sub(processed));
+            peak = peak.max(sampled_descriptors());
             if shown.values().all(Option::is_some) {
                 break;
             }
@@ -951,6 +996,10 @@ mod tests {
         println!(
             "{count} sessions: caught up after {caught_up} ticks, {most} bytes at most, median {middle} µs, longest {longest} µs, idle {} µs",
             started.elapsed().as_micros()
+        );
+        println!(
+            "initial backlog {initial} bytes, after each tick {backlog:?}, sampled descriptors before {before}, peak {peak}, after {}",
+            sampled_descriptors()
         );
     }
 
