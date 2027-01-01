@@ -439,6 +439,8 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
 
+    mod landed;
+
     type FileRows = (String, Vec<(usize, String)>, usize);
 
     const FIRST: &str = "12345678-abcd-4321-aaaa-123456789abc";

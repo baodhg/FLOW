@@ -23,6 +23,7 @@ pub mod git_write;
 pub mod handoff;
 pub mod handoff_store;
 pub mod harness;
+pub mod landed_commits;
 pub mod machine;
 pub mod mcp_access;
 pub mod mcp_protocol;

@@ -394,6 +394,8 @@ Người dùng duyệt ngày 2026-12-28 theo [ADR-0026](../decisions/ADR-0026-gi
 
 Khi phiên có thay đổi ở nhánh khác, Desk đọc bằng Git nội dung đã commit của đúng các đường dẫn phiên đã sửa trên nhánh đó. Bản commit qua cùng bộ lọc dòng nghi bí mật và giới hạn kích thước như bản trên đĩa. Lệnh chỉ đọc, không checkout và không ghi ref.
 
+Để nhận ra nhánh đã vào qua squash hoặc cherry-pick, Desk chạy `git log` và `git diff` giữa hai commit trong repo đang mở, có giới hạn số commit, thời gian và đầu ra. Nhánh đã xoá thì lấy commit cuối từ reflog của `HEAD`. Các lệnh không gọi mạng, không hỏi GitHub và kết quả chỉ nằm trong bộ nhớ. Đọc không được, hoặc vượt giới hạn, thì dòng để là chưa rõ tác giả.
+
 Desk đối chiếu cây được phép đọc với thư mục của phiên stdio và định danh thư mục trên đĩa. Bảng diff chỉ đọc lại bằng `read_snapshot` khi tệp có lịch sử thao tác của phiên hoặc đích chuyển còn dòng của phiên. Trước khi đọc đích chưa đăng ký bằng `:diff`, cầu nối hỏi nhật ký chung và kiểm lại quyền khi trả kết quả. Xem không đăng ký tệp. Khi bắt đầu sửa tiếp, cầu nối chỉ nhận đích vào danh sách theo dõi nếu còn dòng của phiên và không có thao tác ghi chồng lấn. Nếu bản trên đĩa không khớp, Desk báo lỗi cho tệp và giữ kín nội dung. Nếu nhật ký đổi trong khi đọc, Desk từ chối kết quả. Mỗi lần đọc một phiên trả tối đa 200 tệp tính chung mọi nhánh, 2.048 dòng và 256 KiB nội dung dòng. Xem chung các phiên không mở rộng sandbox và không đọc lịch sử hội thoại.
 
 ### Mốc tệp của phiên Codex
