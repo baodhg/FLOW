@@ -23,6 +23,23 @@ Người dùng chốt chặn khởi chạy khi cấu hình cá nhân có thể g
 
 Desk giữ Seatbelt, báo nguồn có thể gây xung đột và dừng cả khi mở mới lẫn tiếp tục phiên. Desk không sửa tệp cá nhân, không tự đổi hồ sơ và không ghi đè quyền cấm để chạy tiếp. Cách kiểm tra và giới hạn nằm trong [tài liệu an toàn](../architecture/security.md).
 
+### Nơi agent không đọc được
+
+Ngày 2027-01-01, người dùng chốt: agent không đọc được một danh sách nơi trong thư mục nhà, và người dùng sửa được danh sách đó. Áp dụng cho mọi agent, không riêng agent trên mây, vì hai loại dùng chung một cách dựng sandbox.
+
+Mặc định đóng khoá SSH, khoá của AWS, Azure, Google Cloud, Kubernetes, GnuPG và Docker, `.netrc`, `.git-credentials`, cùng hồ sơ và cookie của trình duyệt. Trong `~/.ssh`, agent vẫn đọc được `config`, `known_hosts` và khoá công khai, để Git qua SSH còn chạy được bằng `ssh-agent`.
+
+Thêm một nơi thì lưu ngay. Cho agent đọc lại một nơi thì phải đồng ý trong hộp xác nhận của hệ điều hành. Thay đổi áp dụng cho phiên mở sau đó.
+
+Các việc sẽ hỏng cho tới khi người dùng mở lại nơi tương ứng:
+
+- Git qua SSH hoặc ký commit bằng khoá SSH khi khoá chưa nạp vào `ssh-agent`.
+- Ký commit bằng GnuPG.
+- `aws`, `az`, `gcloud` và `kubectl`. `docker` còn chạy nhưng mất đăng nhập và context đã chọn.
+- Công cụ điều khiển trình duyệt bằng hồ sơ thật của người dùng.
+
+Danh sách không thay cho việc xem agent làm gì: agent vẫn đọc được mọi nơi khác, vẫn nhờ được `ssh-agent` ký, và vẫn dùng được keychain đăng nhập như trước.
+
 ## Hệ quả
 
 `sandbox-exec` đã bị Apple đánh dấu lỗi thời nhưng cơ chế Seatbelt vẫn được Codex, Claude Code và các trình bọc khác dùng. Nếu Apple gỡ công cụ này thì phải tìm lại cách khác. Cần thử xem sandbox riêng của từng CLI có chạy được bên trong sandbox của Desk không. Nếu không chạy được, ghi rõ lớp nào còn hiệu lực. Trên macOS, Seatbelt chỉ chặn hoặc mở mạng, không lọc được theo tên miền, nên agent trên mây vẫn ra được mọi địa chỉ. Cổng M4 đo trên bộ việc nhỏ có test và bộ thử chỉ dẫn độc trong mã, xem [lộ trình](../product/roadmap.md). Ngưỡng 6/10 do agent đề xuất và sẽ xem lại sau lần đo đầu tiên.

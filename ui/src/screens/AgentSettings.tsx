@@ -65,7 +65,7 @@ function ValueMenu({ label, icon, value, values, disabled, onPick }: { label: st
   );
 }
 
-function Field({ label, resetLabel, onReset, notes, children }: { label: string; resetLabel?: string; onReset?: () => void; notes?: string[]; children: ReactNode }) {
+export function Field({ label, resetLabel, onReset, notes, children }: { label: string; resetLabel?: string; onReset?: () => void; notes?: string[]; children: ReactNode }) {
   return (
     <div className="st-field">
       <span>{label}</span>
@@ -132,7 +132,7 @@ interface Chip {
   onRemove?: () => void;
 }
 
-function Chips({ label, placeholder, chips, onAdd }: { label: string; placeholder: string; chips: Chip[]; onAdd: (text: string) => string | undefined | Promise<void> }) {
+export function Chips({ label, placeholder, chips, onAdd }: { label: string; placeholder: string; chips: Chip[]; onAdd: (text: string) => string | undefined | Promise<void> }) {
   const { input, problem } = useDraft("", onAdd);
   const field = useRef<HTMLInputElement>(null);
   return (

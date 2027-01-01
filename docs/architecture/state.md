@@ -127,6 +127,7 @@ Desk ghi tệp của mình cạnh `settings.json`, trong thư mục cấu hình 
 | Mục | Module |
 |---|---|
 | `agents`, `agent_permission`, `worktree_directory` | `desk/src/agents/registry.rs` |
+| `closed_to_agents` | `desk/src/closed_paths.rs` |
 | `mcp_servers` | `desk/src/mcp_servers.rs` |
 | `worktree_setup` | `desk/src/worktree_setup.rs` |
 | `inbox` | `desk/src/inbox.rs` |

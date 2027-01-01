@@ -58,6 +58,7 @@ import { AgentRow, AllAgentsPermission } from "./AgentSettings";
 import { AgentHookSettings } from "./AgentHookSettings";
 import { inboxWords, InboxSettings } from "./InboxSettings";
 import { ConnectionSettings } from "./ConnectionSettings";
+import { ClosedPathSettings } from "./ClosedPathSettings";
 import { PullWatchSettings } from "./PullWatchSettings";
 import { UpdateSettings, type useUpdates } from "./UpdateSettings";
 import { McpSettings } from "./McpSettings";
@@ -342,6 +343,7 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
       return [
         ...(pathError ? [{ key: "path", text: ["PATH"], node: <SettingRow icon={<TerminalIcon />} label="PATH" error={`${pathProblem()}: ${pathError.message}`} /> }] : []),
         ...(permission ? [{ key: "permission", text: [t("permissionForAllAgents"), ...PERMISSIONS.map(({ label }) => label)], node: <AllAgentsPermission permission={permission} onSave={agents.saveLaunch} /> }] : []),
+        { key: "closed-paths", text: [t("closedToAgents"), t("closedToAgentsDetail"), "~/.ssh", "~/.aws"], node: <ClosedPathSettings /> },
         { key: "hooks", text: [t("statusHooks"), "Claude Code", "Codex"], node: <AgentHookSettings /> },
         ...listed.map((agent) => ({
           key: `agent:${agent.name}`,

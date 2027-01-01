@@ -8,6 +8,7 @@ pub mod agents;
 mod answer;
 pub mod ask;
 pub mod branches;
+pub mod closed_paths;
 pub mod codex_stdio;
 pub mod command_words;
 pub mod commands;
@@ -137,6 +138,9 @@ pub fn configure<R: Runtime>(
             commands::refresh_agent_models,
             commands::set_agent_enabled,
             commands::save_agent_launch,
+            commands::read_closed_paths,
+            commands::close_path_to_agents,
+            commands::open_path_to_agents,
             commands::worktree_directory,
             commands::choose_worktree_directory,
             commands::read_worktree_setup,

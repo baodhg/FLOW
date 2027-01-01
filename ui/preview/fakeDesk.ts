@@ -1,4 +1,4 @@
-import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatus, CheckState, ConfiguredAgent, ExactHit, FileList, LocalChanges, PullRequests, Success, WorktreeList } from "../src/core";
+import type { AgentFamily, AgentHookStatus, AgentList, AgentSession, BranchStatus, CheckState, ClosedPaths, ConfiguredAgent, ExactHit, FileList, LocalChanges, PullRequests, Success, WorktreeList } from "../src/core";
 import { fakeAgentHooks } from "./fake/agent-hooks";
 import { attachCommand, handlers as worktreeSetupHandlers, infoOf, setupConfig, startCommand, withCommands } from "./fake/worktree-setup";
 import { changes as plainFolderChanges, plainFolder } from "./fake/plain-folder";
@@ -21,6 +21,7 @@ const fakeCommits = [["d", ["c", "b"], "Merge branch 'feat/login'"], ["c", ["a"]
   id: String(id).repeat(40), parents: (parents as string[]).map((parent) => parent.repeat(40)), author: "Preview", authored_at: 1766900000 - at * 3600, refs: at === 0 ? ["main"] : [], subject: String(subject),
 }));
 let watchesPulls = true;
+let closedPaths: ClosedPaths = { closed: [".aws", ".kube", ".ssh"].map((path) => ({ path, is_default: true })), opened: [] };
 const said = (author: string, written_at: string, text: string, is_bot = false) => ({ author, is_bot, written_at, text });
 const pullRequests = (worktree: string): PullRequests => ({
   place: "github.com/baodhg/FLOW", branch: branchName(worktree), default_base: "main", methods: ["squash" as const, "rebase" as const], subjects: ["feat(login): retry three times"],
@@ -305,6 +306,16 @@ const handlers: Record<string, Handler> = {
     return agents;
   },
   save_agent_launch: () => agents,
+  read_closed_paths: () => closedPaths,
+  close_path_to_agents: ({ path }) => {
+    const name = String(path).replace(/^~\//, "");
+    const isDefault = closedPaths.opened.includes(name);
+    return (closedPaths = { closed: [...closedPaths.closed.filter((closed) => closed.path !== name), { path: name, is_default: isDefault }], opened: closedPaths.opened.filter((opened) => opened !== name) });
+  },
+  open_path_to_agents: ({ path }) => {
+    const found = closedPaths.closed.find((closed) => closed.path === path);
+    return (closedPaths = { closed: closedPaths.closed.filter((closed) => closed !== found), opened: found?.is_default ? [...closedPaths.opened, found.path] : closedPaths.opened });
+  },
   refresh_agent_models: ({ name }) => {
     agents = { ...agents, agents: agents.agents.map((entry) => {
       if (entry.name !== name || (entry.family !== "claude" && entry.family !== "codex")) return entry;
