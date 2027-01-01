@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { AppUsage, Metric, ResourceDevice, Resources, ResourceSample } from "../core";
+import type { AppUsage, Connection, Metric, ResourceDevice, Resources, ResourceSample } from "../core";
 import { diskSize, joined, memorySize, percent, totalSize, transferRate } from "../format";
 import type { Quantity } from "../format";
 import { LiveChart } from "../kit/LiveChart";
@@ -10,7 +10,7 @@ import { TrendChart } from "../kit/TrendChart";
 import type { TrendArea } from "../kit/TrendChart";
 import type { Series } from "../kit/trend";
 import { FailureNotice } from "./FailureNotice";
-import { useResourceApps, useResourceDevice } from "./useResources";
+import { useConnection, useResourceApps, useResourceDevice } from "./useResources";
 import { currentLocale, labels, t } from "../language";
 
 export type ResourceMetric = Metric | "swap" | "gpu";
@@ -282,6 +282,7 @@ function NetworkDetails({ data, sample, chart }: DetailsProps) {
   const rates = data.samples.map(({ network }) => network && { up: network.sent, down: network.received });
   const now = sample.network;
   const device = useResourceDevice("network");
+  const connection = useConnection();
   return (
     <>
       <Flow labels={[t("upload"), t("download")]} title={t("networkSpeed")} rates={rates} now={now && { up: now.sent, down: now.received }} chart={chart} />
@@ -292,6 +293,7 @@ function NetworkDetails({ data, sample, chart }: DetailsProps) {
       ) : (
         <Facts isList rows={linkRows(device.data?.link)} />
       )}
+      {connection.failure ? <FailureNotice title={t("cannotReadTheConnection")} failure={connection.failure} /> : <ConnectionDetails connection={connection.data} />}
       <Apps metric="network" unit="" format={(value) => joined(transferRate(value))} />
     </>
   );
@@ -357,6 +359,24 @@ function linkRows(link: ResourceDevice["link"] | undefined): Row[] {
     [t("hardwareAddress"), link?.hardware_address ?? undefined],
     ...addresses.map((address): Row => [t("localAddress"), address]),
   ];
+}
+
+const milliseconds = (value: number | null) => (value === null ? undefined : `${decimalText(value)} ms`);
+
+export function ConnectionDetails({ connection }: { connection?: Connection }) {
+  if (!connection) return null;
+  if (!connection.enabled) return <Facts isList rows={[[t("internet"), t("checksOff"), t("turnOnConnectionChecks")]]} />;
+  const last = connection.checks.at(-1);
+  const state = connection.problem ? undefined : last && (last.latency_ms === null ? t("offline") : t("online"));
+  return (
+    <>
+      <Facts isList rows={[[t("internet"), state], [t("latency"), milliseconds(connection.latency_ms)], [t("jitter"), milliseconds(connection.jitter_ms)]]} />
+      {connection.problem && <p className="fl-note">{connection.problem}</p>}
+      <div className="resource-checks" role="img" aria-label={t("countOfTotalChecksAnswered", { count: connection.checks.filter(({ latency_ms }) => latency_ms !== null).length, total: connection.checks.length })}>
+        {connection.checks.map(({ latency_ms }, index) => <i key={index} data-lost={latency_ms === null || undefined} />)}
+      </div>
+    </>
+  );
 }
 
 type Row = [label: string, value: string | undefined, hint?: string];

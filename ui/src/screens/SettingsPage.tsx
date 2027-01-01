@@ -58,6 +58,7 @@ import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingVal
 import { AgentRow, AllAgentsPermission } from "./AgentSettings";
 import { AgentHookSettings } from "./AgentHookSettings";
 import { inboxWords, InboxSettings } from "./InboxSettings";
+import { ConnectionSettings } from "./ConnectionSettings";
 import { PullWatchSettings } from "./PullWatchSettings";
 import { UpdateSettings, type useUpdates } from "./UpdateSettings";
 import { McpSettings } from "./McpSettings";
@@ -388,7 +389,7 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
         ),
       }));
     }
-    if (item.id === "updates") return [{ key: "updates", text: [t("checkNow"), "github.com", t("newVersionSettingsPage")], node: <UpdateSettings {...updates} /> }, { key: "pull-watch", text: [t("watchPrAndCi"), "github.com", "pull request check"], node: <PullWatchSettings /> }];
+    if (item.id === "updates") return [{ key: "updates", text: [t("checkNow"), "github.com", t("newVersionSettingsPage")], node: <UpdateSettings {...updates} /> }, { key: "pull-watch", text: [t("watchPrAndCi"), "github.com", "pull request check"], node: <PullWatchSettings /> }, { key: "connection", text: [t("measureTheConnection"), t("latency"), "ping", "1.1.1.1"], node: <ConnectionSettings /> }];
     if (item.id === "mcp") return [{ key: "mcp", text: [item.title], node: <McpSettings directory={agents.directory} /> }];
     if (item.id === "data") return [{ key: "data", text: [item.title], node: <DataPanel overrides={overrides} onReplace={onOverrides} /> }];
     if (item.id === "worktree") return repos.map((repo) => ({

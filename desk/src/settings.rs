@@ -18,6 +18,7 @@ const INTERFACE: &str = "interface";
 const MODEL_ENDPOINT: &str = "model.endpoint";
 const DEFAULT_MODEL_ENDPOINT: &str = "127.0.0.1:8080";
 const UPDATE_CHECKS: &str = "update_checks";
+const CONNECTION_CHECKS: &str = "connection_checks";
 const PULL_WATCH: &str = "pull_watch";
 const MAX_NAME_BYTES: usize = 64;
 const MAX_VALUE_BYTES: usize = 256 * 1024;
@@ -114,6 +115,23 @@ impl SettingsFile {
 
     pub fn update_checks(&self) -> Result<bool> {
         enabled(&self.read()?, UPDATE_CHECKS)
+    }
+
+    pub fn connection_checks(&self) -> Result<bool> {
+        let settings = self.read()?;
+        Ok(settings.contains_key(CONNECTION_CHECKS) && enabled(&settings, CONNECTION_CHECKS)?)
+    }
+
+    pub fn set_connection_checks(&self, is_enabled: bool) -> Result<()> {
+        self.change(|settings| {
+            enabled(settings, CONNECTION_CHECKS)?;
+            if is_enabled {
+                settings.insert(CONNECTION_CHECKS.into(), Value::Bool(true));
+            } else {
+                settings.remove(CONNECTION_CHECKS);
+            }
+            Ok(())
+        })
     }
 
     pub fn pull_watch(&self) -> Result<bool> {

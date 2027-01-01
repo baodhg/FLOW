@@ -1,4 +1,4 @@
-import type { AppList, Metric, Resources, ResourceSample, Span } from "../../src/core";
+import type { AppList, Connection, Metric, Resources, ResourceSample, Span } from "../../src/core";
 
 type Handler = (input: Record<string, unknown>) => unknown;
 
@@ -68,6 +68,13 @@ function apps(metric: Metric): AppList {
   return { apps: list.sort((one, other) => other.value - one.value), total: 41, unreadable: metric === "disk" ? 212 : 0, measuring: false };
 }
 
+let measuresConnection = false;
+
+function connection(): Connection {
+  const checks = measuresConnection ? Array.from({ length: 90 }, (_, index) => ({ age_seconds: 10 * (89 - index), latency_ms: index === 40 ? null : 38 + (index % 5) })) : [];
+  return { enabled: measuresConnection, target: "1.1.1.1", checks, latency_ms: checks.at(-1)?.latency_ms ?? null, jitter_ms: checks.length ? 1.6 : null, problem: null };
+}
+
 export const handlers: Record<string, Handler> = {
   resources: ({ span }) => resources(span as Span),
   resource_apps: ({ metric }) => apps(metric as Metric),
@@ -76,6 +83,11 @@ export const handlers: Record<string, Handler> = {
     drive: { name: "Example SSD", read: 6.3e12, written: 5.13e12, temperature: 41, health: 100, is_verified: true },
     link: { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: "02:00:00:00:00:01", addresses: ["192.0.2.7", "2001:db8::1"], received: 11.66e9, sent: 3.02e9 },
   }),
+  read_connection: () => connection(),
+  set_connection_checks: ({ enabled }) => {
+    measuresConnection = Boolean(enabled);
+    return connection();
+  },
   fit_resources: () => null,
   close_resources: () => null,
 };
