@@ -9,6 +9,8 @@ requirements:
       - Ngắt mạng sau khi đã tải model thì mọi lệnh vẫn chạy
       - Địa chỉ model ngoài loopback bị từ chối
       - Kiểm tra bản mới lỗi mạng thì không ảnh hưởng việc khác
+    missing:
+      - measurement: "ngắt mạng sau khi đã tải model rồi chạy lần lượt mọi lệnh. Mới thử MCP với hai SDK và Codex khi chặn mạng"
     evidence: [src/runtime.rs, tests/bench.rs, desk/src/updates.rs, desk/tests/updates.rs]
 
   - id: REQ-002
@@ -42,6 +44,8 @@ requirements:
     acceptance:
       - Câu trả lời dựa trên mã và luật của đúng repo, kèm tệp và dòng
       - So sánh với agent trên mây bằng cùng bộ câu hỏi, công bố cả chỗ thua
+    missing:
+      - measurement: "so với agent trên mây bằng cùng bộ câu hỏi, công bố cả chỗ thua"
     evidence: [src/context.rs, tests/context.rs]
 
   - id: REQ-005
@@ -179,6 +183,9 @@ requirements:
       - Khi cấu hình cá nhân có thể ghi đè quyền của Desk, Desk chặn mở và tiếp tục phiên OpenCode, nêu nguyên nhân và giữ nguyên cấu hình kể cả quyền cấm
       - Người dùng duyệt diff trước khi áp vào nhánh; Desk không tự commit, push hay merge
       - Đạt các điều kiện an toàn ở mục mốc M4 của tài liệu an toàn
+    missing:
+      - code: "bộ thử tấn công bằng chỉ dẫn giấu trong mã, chạy trong CI; giới hạn số vòng, thời gian và số tệp mỗi việc"
+      - measurement: "cổng M4: agent dùng model tại máy làm xong ít nhất 6/10 việc nhỏ có test trong bộ kín"
     evidence: [desk/src/agent_sandbox.rs, desk/tests/agent_sandbox.rs, desk/src/agent_launch/opencode.rs, desk/tests/local_agent.rs, desk/src/agent_launch/agy.rs, desk/tests/agy_agent.rs, docs/architecture/security.md, docs/decisions/ADR-0025-local-agents-in-sandbox.md]
 
   - id: REQ-017
@@ -197,6 +204,8 @@ requirements:
       - Người dùng chọn phiên Claude hoặc Codex khác cùng worktree, xem nhà cung cấp, bản gửi nguyên văn, kết quả do agent báo và tên hoặc số mục không gửi
       - Dùng hộp Giao việc của REQ-047, kiểm lại trước khi gửi, chỉ hiện biên nhận sau khi terminal xác nhận và nêu nguyên nhân khi lỗi
       - Không tự tiếp quản hoặc mở rộng quyền lưu, chạy lệnh hay kết nối
+    missing:
+      - acceptance: "người dùng nghiệm thu bàn giao trên Desk macOS. Đã thử mỗi chiều Claude và Codex một lần với repo tạm"
     evidence: [docs/decisions/ADR-0022-desk-handoff.md, desk/src/handoffs.rs, desk/tests/ipc.rs, ui/src/handoff.test.ts, ui/src/screens/agentWorkflowScreens.test.ts, docs/decisions/ADR-0019-handoff-checkpoints.md, src/handoff_store.rs, src/handoff_cli.rs, tests/handoff.rs, src/handoff.rs]
 
   - id: REQ-018
@@ -272,6 +281,8 @@ requirements:
     acceptance:
       - Không có bản giao diện thứ hai
       - Dùng Tauri, làm trong mốc W, không chờ REQ-022
+    missing:
+      - acceptance: "người dùng xác nhận bản web khi phát triển đủ cho tiêu chí dùng chung giao diện; giao diện localhost cho người dùng thuộc REQ-022"
     evidence: [desk/src/lib.rs, desk/tests/ipc.rs, desk/tests/config.rs, ui/src/App.tsx]
 
   - id: REQ-024
@@ -298,6 +309,8 @@ requirements:
       - Bật tắt được phân biệt hoa thường, khớp nguyên từ và biểu thức chính quy; biểu thức sai thì báo rõ lỗi ở đâu
       - Vẫn bỏ tệp nhạy cảm, che dòng giống bí mật và đếm phần bị bỏ
       - Đo trên máy thật một thư mục khoảng 77 nghìn tệp, kèm số đo của BM25 cùng thư mục để so
+    missing:
+      - measurement: "tìm chính xác và BM25 trên một thư mục khoảng 77 nghìn tệp"
     evidence: [src/exact_search.rs, tests/exact_search.rs, tests/cli.rs]
 
   - id: REQ-026
@@ -312,6 +325,8 @@ requirements:
       - Repo không đọc được vẫn được liệt kê kèm lý do và được đếm vào phần bỏ qua
       - Mỗi repo trong thư mục giữ luật bỏ qua của chính nó
       - Kết quả ghi rõ repo của từng tệp
+    missing:
+      - acceptance: "người dùng nghiệm thu chọn phạm vi tìm trên Desk macOS"
     evidence: [src/main.rs, src/git.rs, src/workspace.rs, tests/exact_search.rs, desk/tests/workspace.rs, ui/src/screens/SearchPanel.tsx]
 
   - id: REQ-027
@@ -324,6 +339,8 @@ requirements:
       - Đọc cả tệp trong phạm vi đã chỉ định, vẫn che dòng giống bí mật và từ chối tệp nhạy cảm kèm lý do
       - Chỗ khớp đang đứng khác hẳn các chỗ khớp còn lại ở cả nền sáng và nền tối
       - Đi tới chỗ khớp trước, sau bằng nút và phím, đi hết tệp thì sang tệp kế
+    missing:
+      - acceptance: "người dùng nghiệm thu đi qua từng chỗ khớp trên Desk macOS, ở cả nền sáng và nền tối"
     evidence: [src/workspace.rs, tests/workspace.rs, desk/src/commands.rs, desk/tests/ipc.rs, ui/src/screens/FileTab.tsx, ui/src/searchHits.test.ts]
 
   - id: REQ-028
@@ -364,6 +381,8 @@ requirements:
       - Nhảy tới tab, worktree, repo hoặc tệp bằng bảng Đi tới, mở bằng ⌘P; gõ `>` hoặc mở bằng ⌘K thì cùng bảng đó tìm chức năng
       - Tệp mặc định lấy từ worktree đang chọn, đổi được sang mọi worktree; gõ `tên:42` thì mở tại dòng 42
       - Tệp bị ignore, tệp ẩn, tệp giống bí mật và phần vượt giới hạn không hiện tên nhưng được đếm, và nhãn nói rõ phần chưa đếm
+    missing:
+      - acceptance: "người dùng nghiệm thu mở nhiều repo và bảng Đi tới trên Desk macOS"
     evidence: [src/git.rs, tests/git.rs, src/main.rs, src/workspace.rs, tests/workspace.rs, desk/src/places.rs, desk/tests/workspace.rs, ui/src/screens/WorktreeTree.tsx, ui/src/screens/QuickOpen.tsx, ui/src/quickOpen.test.ts, ui/src/fileLists.test.ts]
 
   - id: REQ-031
@@ -378,6 +397,8 @@ requirements:
       - "Chọn \"Dừng mọi agent và thoát\" thì không còn tiến trình con nào"
       - Nội dung terminal chỉ giữ trong bộ nhớ và không vào ngữ cảnh model khi người dùng chưa chọn
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
+    missing:
+      - acceptance: "người dùng nghiệm thu terminal sống qua lần thoát Desk trên macOS"
     evidence: [terminal/src/lib.rs, terminal/tests/terminal.rs, desk/src/terminals.rs, desk/tests/terminals.rs, ui/src/screens/TerminalDock.tsx, ui/src/terminalLayout.test.ts, ui/src/workspaceState.test.ts]
 
   - id: REQ-032
@@ -399,11 +420,13 @@ requirements:
       - Tìm và chạy agent bằng PATH của shell đăng nhập; không lấy được thì dùng PATH hiện có và nêu lý do
       - Hiện trạng thái từng agent, dừng được từng agent; thoát, cập nhật hoặc lỗi Desk thì agent chạy tiếp và lần mở sau hiện đúng phiên, đầu ra, trạng thái và diff, theo ADR-0028
       - Còn phiên chờ đến lượt hoặc chờ lệnh setup thì Desk hỏi trước khi thoát
-      - Đăng xuất, khởi động lại hoặc tắt máy khi còn agent chạy thì máy chờ câu trả lời, đồng ý thì đi tiếp, quay lại thì huỷ; không còn agent thì thoát ngay. Mới thử bằng Apple event giả lập, chưa thử đăng xuất và tắt máy thật
+      - Đăng xuất, khởi động lại hoặc tắt máy khi còn agent chạy thì máy chờ câu trả lời, đồng ý thì đi tiếp, quay lại thì huỷ; không còn agent thì thoát ngay
       - Ghi rõ trên giao diện agent nào gửi mã tới nhà cung cấp trên mây
       - Chỉ nút Làm mới trong Cài đặt Agents chạy lệnh model cố định cho Claude hoặc Codex bằng chương trình đã lưu; lỗi nêu nguyên nhân và giữ danh sách cũ, còn danh sách cho biết nguồn và thời điểm
       - Agent Khác báo không hỗ trợ; probe có giới hạn thời gian, dừng cả nhóm tiến trình, không ghi tệp và không nhận chương trình hay tham số từ trang
       - Đạt mọi điều kiện cho Desk ở tài liệu an toàn
+    missing:
+      - measurement: "đăng xuất, khởi động lại và tắt máy thật khi còn agent chạy. Mới thử bằng Apple event giả lập"
     evidence: [desk/src/agent_runtime.rs, desk/src/agent_launch.rs, desk/src/branches.rs, desk/src/file_changes.rs, src/changed_paths.rs, ui/src/screens/ActivityList.tsx, ui/src/activity.test.ts, desk/src/commands.rs, desk/src/search_path.rs, desk/src/window.rs, desk/tests/agents.rs, desk/tests/agent_launch.rs, desk/tests/agent_settings.rs, desk/tests/agent_schema.rs, desk/tests/ipc.rs, desk/tests/menu.rs, desk/tests/workspace.rs, quit/src/lib.rs, quit/tests/delegate.rs, ui/src/screens/NewAgent.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/AgentSettings.tsx, ui/src/agentArguments.test.ts, ui/src/agentText.test.ts, ui/src/branchTrail.test.ts, desk/src/model_catalog.rs, desk/tests/model_catalog.rs, desk/tests/config.rs]
 
   - id: REQ-033
@@ -418,6 +441,8 @@ requirements:
       - Người dùng duyệt ngày 2026-12-25: xem trước yêu cầu, chọn rõ phiên nhận khi có nhiều agent cùng cây; kiểm lại phiên còn sống và đúng cây trước khi gửi; lỗi dán hoặc gửi không báo thành công và không tự gửi lại. Ngày 2026-12-30 người dùng chọn mở đúng terminal để tự kiểm tra và nhấn Enter khi chưa xác minh được đầu vào sau khi dán.
       - Trạng thái agent dừng, kết quả kiểm tra do người dùng ghi nhận cùng bằng chứng và người dùng duyệt diff được giữ riêng trong bộ nhớ; thay đổi commit hoặc metadata tệp làm mất hiệu lực kết quả cũ. Gửi nhận xét không xoá nhận xét; đọc lại diff để so sánh sau lần sửa.
       - Không tự commit, push hay mở PR; người dùng tự làm hoặc bấm từng việc theo REQ-049
+    missing:
+      - acceptance: "người dùng nghiệm thu một lượt soát diff và gửi nhận xét trên Desk macOS"
     evidence: [src/git.rs, tests/git.rs, desk/src/review.rs, desk/tests/ipc.rs, ui/src/screens/DiffPanel.tsx, ui/src/screens/CommentsPanel.tsx, ui/src/review.ts, ui/src/review.test.ts, ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]
 
   - id: REQ-034
@@ -439,6 +464,8 @@ requirements:
       - Mạng có tổng lên và xuống, giao diện, trạng thái, địa chỉ MAC và IP nội bộ, đều đọc tại máy
       - Mặc định không gọi mạng để đo; kết nối internet và độ trễ chỉ đo khi người dùng bật công tắc, không lấy IP công khai
       - Đo chi phí trên macOS
+    missing:
+      - measurement: "chi phí khi màn hình sáng và thẻ chỉ số đang mở, chi phí lúc máy rảnh và mức hao pin"
     evidence: [src/monitor.rs, src/app_usage.rs, src/device.rs, src/connection.rs, desk/src/monitor.rs, desk/src/menu_bar.rs, desk/src/panel.rs, ui/src/screens/ResourceStrip.tsx, ui/src/screens/resourceScreens.test.ts, ui/src/kit/live.test.ts]
 
   - id: REQ-035
@@ -555,6 +582,8 @@ requirements:
       - Hạn mức ghi giờ của ảnh chụp, có nhãn khi đã cũ, bỏ số khi qua giờ đặt lại; không gọi mạng để làm mới
       - Tệp trùng, tệp quá cũ, tệp bỏ qua và dòng không đọc được đều được đếm
       - Số liệu chỉ ở bộ nhớ của Desk
+    missing:
+      - acceptance: "người dùng nghiệm thu số token và hạn mức trên dữ liệu thật của mình"
     evidence: [src/agent_usage.rs, src/transcripts.rs, tests/agent_usage.rs, desk/src/model_catalog.rs, desk/tests/model_catalog.rs, desk/src/commands.rs, desk/src/settings.rs, desk/tests/past_sessions.rs, desk/tests/config.rs, ui/src/agentUsage.ts, ui/src/agentUsage.test.ts, ui/src/screens/AgentUsage.tsx]
 
   - id: REQ-043
@@ -605,6 +634,8 @@ requirements:
       - Worktree dùng đúng mức quyền của repo gốc sau khi người dùng xác nhận lại; thu hồi có hiệu lực từ lần trả kế tiếp
       - Từ chối và nêu lý do khi liên kết Git không khớp hai chiều, repo gốc ở mức Local Only hoặc worktree nằm ngoài thư mục đã chọn
       - Không sửa server MCP khác
+    missing:
+      - acceptance: "người dùng nghiệm thu trong tab agent của Desk. Phép thử hai worktree chạy qua CLI và giao thức, chưa xem model có tự chọn công cụ hay không"
     evidence: [src/mcp_worktree.rs, src/mcp_access.rs, src/mcp_tools.rs, desk/src/mcp_servers.rs, tests/mcp.rs, desk/tests/mcp_servers.rs]
 
   - id: REQ-047
@@ -619,6 +650,8 @@ requirements:
       - Dòng đã che bị loại và đếm; đoạn quá 80 dòng đọc được nêu số dòng bị cắt; yêu cầu quá 65.536 ký tự bị từ chối thay vì cắt âm thầm. Log của check chỉ lấy 80 dòng kết thúc ở lỗi cuối, giữ số dòng gốc, nêu commit và đếm mọi dòng không gửi.
       - Nội dung nguồn được bọc thành dữ liệu, ký tự điều khiển được biểu diễn bằng mã. Ngữ cảnh khác cây bị từ chối; không tự đổi chương trình, tham số hay quyền của agent.
       - Bản nháp, ngữ cảnh và trạng thái nghiệm thu chỉ nằm trong bộ nhớ của cửa sổ, không ghi vào cài đặt hoặc tệp nhiệm vụ; không thêm IPC, đường chạy lệnh hoặc kết nối mạng.
+    missing:
+      - acceptance: "người dùng nghiệm thu giao việc có ngữ cảnh. Lượt thử ngày 2026-12-30 gửi câu hỏi không chứa mã tới Claude, Antigravity và Codex"
     evidence: [ui/src/agentWorkflow.ts, ui/src/agentWorkflow.test.ts, ui/src/screens/AgentRequest.tsx, ui/src/screens/Workspace.tsx, ui/src/screens/FileTab.tsx, ui/src/screens/SearchPanel.tsx, ui/src/screens/AgentTab.tsx, ui/src/screens/TerminalPanel.tsx, ui/src/checkLog.ts, ui/src/checkLog.test.ts, ui/src/screens/CheckLog.tsx]
 
   - id: REQ-048
@@ -641,7 +674,8 @@ requirements:
       - Dotfile, lockfile và tệp trong thư mục build hiện dưới đúng phiên đã sửa, theo dòng và mở được diff. Tệp giống bí mật chỉ nêu tên, không đọc nội dung.
       - Lần sửa không ghi nhận được phải được đếm và nêu tệp cùng lý do.
       - Phiên kết thúc vẫn xem được diff tới khi đóng phiên. Dữ liệu chỉ nằm trong bộ nhớ.
-      - "Chưa có: giữ tác giả qua squash merge và cherry-pick sang nhánh khác, gán thay đổi của lệnh shell cho phiên, biết phiên nào đã commit hoặc đổi nhánh, tách riêng agent con trong một phiên. Các phần này cần mở rộng REQ-036 và ADR-0016 trước khi làm."
+    missing:
+      - code: "giữ tác giả qua squash merge và cherry-pick sang nhánh khác, gán thay đổi của lệnh shell cho phiên, biết phiên nào đã commit hoặc đổi nhánh, tách riêng agent con trong một phiên. Các phần này cần mở rộng REQ-036 và ADR-0016 trước khi làm"
     evidence: [desk/src/session_impact.rs, desk/src/session_impact/baseline.rs, desk/src/session_impact/claude.rs, desk/src/session_impact/diff.rs, desk/src/impact.rs, desk/src/live_impact.rs, src/git.rs, tests/git.rs, ui/src/sessionDiff.ts, ui/src/sessionDiff.test.ts, ui/src/screens/SessionChanges.tsx]
 
   - id: REQ-049
@@ -682,7 +716,8 @@ requirements:
       - Ảnh PNG, JPEG, GIF, WebP, ICO và AVIF hiện bản trước và bản sau ở mọi chỗ xem diff. Submodule đổi commit được nêu ở cả phần đã stage và chưa stage.
       - Model tại máy soạn nội dung commit từ phần đã stage, theo văn phong commit gần đây của repo. Người dùng sửa và tự bấm commit; tệp model chưa đọc hết được nêu tên.
       - Job đã xong xem được log ngay trong hộp PR khi người dùng bấm, mở ở lỗi cuối cùng. Dòng giống bí mật bị che; số dòng trước, sau và số ký tự không hiện được nêu. Job không có log thì nêu nguyên nhân.
-      - "Chưa có: thứ tự phụ thuộc giữa các job, PR từ fork, máy chủ khác GitHub."
+    missing:
+      - code: "thứ tự phụ thuộc giữa các job, PR từ fork, máy chủ khác GitHub"
     evidence: [src/git_write.rs, tests/git_write.rs, src/git_ignore.rs, src/exposed_secrets.rs, tests/git_ignore.rs, src/commit_draft.rs, tests/commit_draft.rs, src/git_branches.rs, tests/git_branches.rs, src/git_conflicts.rs, tests/git_conflicts.rs, ui/src/screens/ConflictView.tsx, ui/src/conflicts.test.ts, src/git_history.rs, tests/git_history.rs, src/pull_requests.rs, src/check_log.rs, tests/pull_requests.rs, ui/src/checkLog.ts, ui/src/checkLog.test.ts, ui/src/screens/CheckLog.tsx, ui/src/diffKinds.ts, ui/src/diffKinds.test.ts, ui/src/screens/ImageDiff.tsx, ui/src/pullRequest.ts, ui/src/pullRequest.test.ts, ui/src/screens/PullDialog.tsx, ui/src/screens/PullTalk.tsx, ui/src/screens/pullTalk.test.ts, ui/src/pullWatch.ts, ui/src/pullWatch.test.ts, ui/src/screens/usePullWatch.ts, ui/src/screens/PullWatchSettings.tsx, ui/src/expandDiff.ts, ui/src/expandDiff.test.ts, ui/src/commitGraph.ts, ui/src/commitGraph.test.ts, ui/src/screens/HistoryDialog.tsx, ui/src/screens/BlameColumn.tsx, ui/src/gitBranches.ts, ui/src/gitBranches.test.ts, ui/src/screens/BranchPicker.tsx, desk/tests/workspace.rs, desk/src/git_actions.rs, desk/tests/ipc.rs, ui/src/localChanges.ts, ui/src/localChanges.test.ts, ui/src/diffAuthors.ts, ui/src/screens/LocalChanges.tsx, ui/src/screens/GitHead.tsx, ui/src/screens/GitDialog.tsx, ui/src/screens/ChangeDiff.tsx, ui/src/screens/useOwnCommit.ts, ui/src/screens/ownChanges.ts, ui/src/screens/useFileMenu.tsx, ui/src/contextMenus.ts, ui/src/contextMenus.test.ts, ui/src/omitted.ts, ui/src/omitted.test.ts]
 
   - id: REQ-050
@@ -697,7 +732,8 @@ requirements:
       - Số, dung lượng, ngày và giờ viết theo ngôn ngữ đang chọn.
       - Hai ngôn ngữ có cùng số câu và cùng tham số; thiếu câu thì không biên dịch được.
       - Lỗi của lõi, thuật ngữ Git, nội dung repo và đầu ra của model không bị dịch.
-      - "Chưa có: người dùng nghiệm thu trên Desk macOS."
+    missing:
+      - acceptance: "người dùng nghiệm thu trên Desk macOS"
     evidence: [ui/src/language.ts, ui/src/language.test.ts, ui/src/locales/en.ts, ui/src/locales/vi.ts, ui/src/screens/settingsLanguage.test.ts, desk/src/language.rs, desk/tests/workspace.rs]
 
   - id: REQ-051
@@ -715,7 +751,8 @@ requirements:
       - Kết quả `flow_search` và `flow_context` nêu cây, nhánh, commit; mỗi đoạn mã có dấu nội dung và cho biết tệp có thay đổi chưa commit không. Không đọc được Git, Git không theo dõi tệp, hoặc tệp đổi giữa lúc đọc mã và đọc Git, thì nêu lý do, không ghi là sạch.
       - Mỗi phần qua MCP ghi là đọc từ tệp, luật của dự án hay do agent khai.
       - Tiến trình MCP chỉ chạy hai lệnh Git đọc cố định; client không chọn được lệnh.
-      - "Chưa có: người dùng gửi thử một yêu cầu có ngữ cảnh vào agent thật trên Desk macOS."
+    missing:
+      - acceptance: "người dùng gửi thử một yêu cầu có ngữ cảnh vào agent thật trên Desk macOS"
     evidence: [src/context_source.rs, src/mcp_tools.rs, tests/mcp.rs, ui/src/contextFreshness.ts, ui/src/contextFreshness.test.ts, ui/src/contextOrigin.ts, ui/src/contextOrigin.test.ts, ui/src/screens/StaleContexts.tsx, ui/src/screens/AgentRequest.tsx, ui/src/screens/agentWorkflowScreens.test.ts]
 
   - id: REQ-052
@@ -729,7 +766,9 @@ requirements:
       - Hình chọn theo tên tệp, rồi đuôi dài nhất, rồi đầu tên như `Dockerfile.dev`. Không nhận ra loại thì dùng hình chung.
       - Cây Tệp, mọi danh sách thay đổi, đầu khung diff, xung đột, nhận xét PR, bàn giao, Go to và tab tệp dùng cùng một cách chọn hình.
       - Bộ hình nằm trong ứng dụng kèm giấy phép MIT. Không tải từ mạng, không chạy mã của extension.
-      - "Chưa có: nhập icon theme khác, cửa hàng extension, hình riêng cho từng thư mục, người dùng nghiệm thu trên Desk macOS."
+    missing:
+      - code: "nhập icon theme khác, cửa hàng extension, hình riêng cho từng thư mục"
+      - acceptance: "người dùng nghiệm thu trên Desk macOS"
     evidence: [ui/src/kit/icons.tsx, ui/src/kit/fileTypes.ts, ui/src/fileTypeIcon.test.ts, ui/src/screens/fileIconColors.test.ts, ui/src/screens/review.css]
 
   - id: REQ-053
@@ -745,7 +784,9 @@ requirements:
       - Đạt mọi điều kiện cho giao diện trong trình duyệt ở tài liệu an toàn, trừ các ngoại lệ ghi ở ADR-0030.
       - App phát hành không chứa mã mở cổng.
       - Dừng lệnh thì cổng đóng; agent đang chạy vẫn chạy tiếp như khi thoát app.
-      - "Chưa có: thử trên Safari, người dùng nghiệm thu."
+    missing:
+      - measurement: "thử trên Safari"
+      - acceptance: "người dùng nghiệm thu"
     evidence: [web/src/server.rs, web/src/page.rs, web/src/door.rs, web/tests/server.rs, web/tests/page.rs, web/tests/slow_browser.rs, ui/web.mjs, ui/web/bridge.ts, ui/web/frames.test.ts, tests/docs.rs]
 
   - id: REQ-054
@@ -778,5 +819,7 @@ requirements:
       - Mở lại Desk thì phiên còn chạy vẫn hiện model đang dùng.
       - FLOW không sửa cấu hình CLI và không gửi gì cho agent để biết model.
       - Mỗi Desk mỗi nhịp dò nhiều nhất 1.280 mục thư mục dự án Claude và kiểm nhiều nhất 1.280 đường dẫn bản ghi. Việc chưa xong được chia lượt và hiện chưa xác nhận. Giữ trần 8 MiB nội dung bản ghi trong toàn bộ phiên của Desk. Mẫu năm phiên với 256 thư mục tìm được trong một nhịp.
-      - "Chưa có: OpenCode, đổi model Codex trước lượt đầu tiên, nhận ra /new của Codex trước lượt đầu tiên, đổi model từ giao diện FLOW, người dùng nghiệm thu."
+    missing:
+      - code: "OpenCode, đổi model Codex trước lượt đầu tiên, nhận ra /new của Codex trước lượt đầu tiên, đổi model từ giao diện FLOW"
+      - acceptance: "người dùng nghiệm thu"
     evidence: [src/running_model.rs, desk/src/agents/supervisor/running_model.rs, ui/src/agentText.test.ts]

@@ -327,7 +327,7 @@ These numbers belong to those builds, and current builds can differ. A matching 
 None of these are available yet:
 
 - Adapters for more agents.
-- FLOW's own agent proposes changes and runs tests, then waits for your approval.
+- A measured gate for agents that use a model on your machine. Desk can run one through opencode, but its success rate and its resistance to instructions hidden in code are not measured.
 - Continue a task from another agent's plan and handoff.
 - The same interface in your browser, served from localhost.
 

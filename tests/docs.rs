@@ -117,6 +117,76 @@ fn mỗi_yêu_cầu_có_nguồn_trạng_thái_và_bằng_chứng_hợp_lệ() {
     }
 }
 
+fn missing_problem(entry: &str) -> Option<String> {
+    let id = &entry[..7];
+    let partial = entry.contains("\n    delivery: partial\n");
+    let block = entry
+        .split_once("\n    missing:\n")
+        .map(|(_, rest)| {
+            rest.lines()
+                .take_while(|line| line.starts_with("      "))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let item = Regex::new(r#"^      - (code|measurement|acceptance): ".+"$"#).unwrap();
+    if partial && block.is_empty() {
+        return Some(format!("{id}: partial but names nothing missing"));
+    }
+    if !partial && entry.contains("\n    missing:") {
+        return Some(format!("{id}: names something missing but is not partial"));
+    }
+    if let Some(line) = block.iter().find(|line| !item.is_match(line)) {
+        return Some(format!("{id}: unreadable missing item: {}", line.trim()));
+    }
+    (partial && entry.contains("Chưa có:"))
+        .then(|| format!("{id}: write what is missing under missing, not in acceptance"))
+}
+
+#[test]
+fn yêu_cầu_có_một_phần_phải_nêu_còn_thiếu_mã_số_đo_hay_nghiệm_thu() {
+    let problems: Vec<String> = entries()
+        .iter()
+        .filter_map(|entry| missing_problem(entry))
+        .collect();
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn phép_kiểm_phần_thiếu_bắt_được_mục_trống_sai_loại_và_đặt_sai_chỗ() {
+    let entry = |delivery: &str, tail: &str| {
+        format!("REQ-999\n    delivery: {delivery}\n    evidence: [a.rs]\n{tail}")
+    };
+    let good = "    missing:\n      - code: \"x\"\n      - measurement: \"y\"\n";
+    assert_eq!(missing_problem(&entry("partial", good)), None);
+    assert_eq!(missing_problem(&entry("done", "")), None);
+    for (delivery, tail, reason) in [
+        ("partial", "", "names nothing missing"),
+        ("partial", "    missing:\n", "names nothing missing"),
+        (
+            "partial",
+            "    missing:\n      - later: \"x\"\n",
+            "unreadable",
+        ),
+        (
+            "partial",
+            "    missing:\n      - code: \"\"\n",
+            "unreadable",
+        ),
+        ("done", good, "is not partial"),
+        (
+            "partial",
+            "    missing:\n      - code: \"x\"\n      - \"Chưa có: y\"\n",
+            "unreadable",
+        ),
+    ] {
+        let problem = missing_problem(&entry(delivery, tail));
+        assert!(
+            problem.as_deref().is_some_and(|text| text.contains(reason)),
+            "{delivery} {tail}: {problem:?}"
+        );
+    }
+}
+
 #[test]
 fn req_001_và_req_004_giữ_trạng_thái_partial_khi_còn_bằng_chứng() {
     let entries = entries();

@@ -57,4 +57,5 @@ Quy tắc chung:
 | | `proposed` | ChatGPT hoặc agent đề xuất, chưa được duyệt |
 | `delivery` | `done`, `partial`, `planned` | Đã có, có một phần, chưa làm |
 | `milestone` | `M0` đến `M5`, `later` | Theo [lộ trình](product/roadmap.md). Mốc phụ M2.5 dùng `later` và ghi rõ thời điểm trong `acceptance` |
+| `missing` | `code`, `measurement`, `acceptance` | Chỉ có ở mục `partial`: còn thiếu mã, số đo hay người dùng nghiệm thu, kèm một câu nêu rõ thiếu gì |
 | `evidence` | Đường dẫn | Mã, test hoặc tài liệu chứng minh |
