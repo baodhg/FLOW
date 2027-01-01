@@ -20,6 +20,9 @@ export const GATES = [
   { id: "rust-tests-desk", stage: 5, command: ["cargo", "test", "--locked", "--no-fail-fast", "--workspace", ...CORE_CRATES.flatMap((name) => ["--exclude", name])] },
 ];
 
+const isRustTest = ({ id }) => id.startsWith("rust-tests-");
+export const testListings = () => GATES.filter(isRustTest).map(({ command }) => [...command.slice(1), "--no-run", "--message-format=json"]);
+
 const quoted = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map(([, text]) => text);
 
 export function parseMatrix(markdown) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { assess, GATES, parseMatrix, testTargets } from "./acceptance_rules.mjs";
+import { assess, GATES, parseMatrix, testListings, testTargets } from "./acceptance_rules.mjs";
 
 const SHA = "a".repeat(40);
 const MATRIX = `# X
@@ -143,4 +143,11 @@ test("công cụ chạy mọi lệnh bắt buộc trong AGENTS.md", () => {
   const covered = GATES.map(({ command }) => (command[0] === "sh" ? command.at(-1) : command.join(" ")));
   assert.ok(required.length >= 8, `${required}`);
   assert.deepEqual(required.filter((line) => !covered.includes(line)), []);
+});
+
+test("tên tệp test tra theo đúng nhóm crate mà phép kiểm đã dựng", () => {
+  const ran = GATES.filter(({ id }) => id.startsWith("rust-tests-")).map(({ command }) => command.slice(1));
+  const listed = testListings();
+  assert.equal(listed.length, ran.length);
+  ran.forEach((args, index) => assert.deepEqual(listed[index], [...args, "--no-run", "--message-format=json"]));
 });

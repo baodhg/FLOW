@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { arch, tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
-import { assess, GATES, parseMatrix, scorecard, testTargets } from "./acceptance_rules.mjs";
+import { assess, GATES, parseMatrix, scorecard, testListings, testTargets } from "./acceptance_rules.mjs";
 
 const USAGE = `usage:
   acceptance.mjs run <record.json>              run every local check on this commit
@@ -39,10 +39,9 @@ function runGate({ id, directory = ".", command }, logs) {
 }
 
 function builtTests() {
-  const messages = read("cargo", "test", "--locked", "--workspace", "--no-run", "--message-format=json");
   return new Map(
-    messages
-      .split("\n")
+    testListings()
+      .flatMap((args) => read("cargo", ...args).split("\n"))
       .filter((line) => line.startsWith("{"))
       .map((line) => JSON.parse(line))
       .filter(({ executable, profile }) => executable && profile?.test)
