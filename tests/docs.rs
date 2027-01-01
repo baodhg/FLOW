@@ -579,6 +579,7 @@ fn khai_báo_lệnh_desk_khớp_manifest_kiểu_trang_và_quyền_cửa_sổ() {
         "resource_apps",
         "resource_device",
         "read_connection",
+        "hide_secrets",
     ];
     let panel: BTreeSet<_> = shared
         .map(str::to_owned)

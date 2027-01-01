@@ -375,6 +375,14 @@ pub fn save_interface<R: Runtime>(
 }
 
 #[tauri::command(async)]
+pub fn hide_secrets(text: String) -> Answer<String> {
+    answer(
+        "hide_secrets",
+        |_| Ok(workspace::hide_secret_lines(&text).0),
+    )
+}
+
+#[tauri::command(async)]
 pub fn list_worktrees(
     selection: State<'_, Selection>,
     agents: State<'_, AgentRuntime>,

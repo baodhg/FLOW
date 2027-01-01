@@ -6,6 +6,7 @@ import type { SplitDirection, SplitStep } from "../terminalLayout";
 import { currentOf, isPassing, tabKey } from "../workspaceLayout";
 import type { Centre, Side, WorkTab } from "../workspaceLayout";
 import { PaneGrid } from "./PaneGrid";
+import { RenderBoundary } from "./RenderBoundary";
 import { crowdedOf, runsOf } from "../worktreeColors";
 import { t } from "../language";
 
@@ -153,7 +154,7 @@ function Group({ id, drop, centre, face, body, empty, onFocusGroup, onSelect, on
         </div>
       </header>
       <div className="ws-group-body" role="tabpanel" aria-label={current && face(current).name}>
-        {current ? body(current, isActive) : empty}
+        {current ? <RenderBoundary resetKey={tabKey(current)} area={face(current).name}>{body(current, isActive)}</RenderBoundary> : empty}
       </div>
     </section>
   );

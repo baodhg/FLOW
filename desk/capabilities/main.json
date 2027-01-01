@@ -95,6 +95,7 @@
     "allow-list-files",
     "allow-read-interface",
     "allow-save-interface",
+    "allow-hide-secrets",
     "allow-read-agent-usage",
     "allow-set-usage-source",
     "allow-list-past-sessions",

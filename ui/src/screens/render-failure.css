@@ -1,0 +1,5 @@
+.render-failure { box-sizing: border-box; align-content: start; min-width: 0; padding: 20px; overflow: auto; color: var(--fl-ink); background: var(--fl-surface); border-radius: var(--fl-radius); }
+.render-failure p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.render-failure-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.render-failure-window { box-sizing: border-box; display: grid; place-items: center; min-height: 100dvh; padding: 24px; background: var(--fl-canvas); }
+.ws-view > .render-failure { position: fixed; z-index: 1000; left: 16px; bottom: 16px; max-width: min(520px, calc(100vw - 32px)); box-shadow: var(--fl-raised); }

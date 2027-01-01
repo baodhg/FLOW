@@ -83,6 +83,7 @@ import { GitDialog } from "./GitDialog";
 import type { ChangeView, GitGoal } from "./GitDialog";
 import { ReviewFilesPanel } from "./ReviewFilesPanel";
 import { SearchPanel } from "./SearchPanel";
+import { RenderBoundary } from "./RenderBoundary";
 import { RIGHT_PANELS, RightIcons } from "./SideBars";
 import type { RightPanel } from "./SideBars";
 import { TabGroups } from "./TabGroups";
@@ -681,7 +682,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               onWorktree={pickWorktree}
               onFile={openFile}
             />
-            {folder && <SidebarLists reviews={awaitingReview} root={root} shownPast={shown?.kind === "history" ? shown.session : undefined} onPast={openPast} onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onReview={openReview} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} onTreeMenu={openTreeMenu} onSessionMenu={openSessionMenu} />}
+            {folder && <RenderBoundary area={t("worktreesAndAgents")}><SidebarLists reviews={awaitingReview} root={root} shownPast={shown?.kind === "history" ? shown.session : undefined} onPast={openPast} onChange={openChange} list={list} failure={agents.failure} sessions={sessions} branches={agents.branches} selected={selected} shownSession={shown?.kind === "agent" ? shown.session : undefined} onWorktree={pickWorktree} onReview={openReview} onSession={(session: ShownAgent) => pickSession(session)} onNewAgent={askAgent} onTreeMenu={openTreeMenu} onSessionMenu={openSessionMenu} /></RenderBoundary>}
           </Sidebar>
         }
       >
@@ -705,19 +706,20 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               onRunMenu={openRunMenu}
             />
             {folder && dock.view !== "hidden" && (
-              <TerminalDock
-                key={place}
-                terminals={panel}
-                canOpen
-                outputs={here.filter(({ has_started }) => has_started).map((session) => ({ id: session.id, name: session.name, family: session.family, session: agents.terminal(session) }))}
-                output={here.some(({ id }) => id === output) ? output : undefined}
-                onOutput={setOutput}
-                onContext={terminalContext(place)}
-                onRaise={(tab) => update((current) => terminalToCentre(current, place, tab))}
-                focusTurn={focusTurn}
-                layout={dock}
-                onLayout={setDock}
-              />
+              <RenderBoundary key={place} area="Terminal">
+                <TerminalDock
+                  terminals={panel}
+                  canOpen
+                  outputs={here.filter(({ has_started }) => has_started).map((session) => ({ id: session.id, name: session.name, family: session.family, session: agents.terminal(session) }))}
+                  output={here.some(({ id }) => id === output) ? output : undefined}
+                  onOutput={setOutput}
+                  onContext={terminalContext(place)}
+                  onRaise={(tab) => update((current) => terminalToCentre(current, place, tab))}
+                  focusTurn={focusTurn}
+                  layout={dock}
+                  onLayout={setDock}
+                />
+              </RenderBoundary>
             )}
           </div>
           {right.isOpen && (
@@ -736,18 +738,20 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
               />
               <aside className="ws-right" aria-label={RIGHT_PANELS[right.panel].title}>
                 {folder ? (
-                  <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
-                    {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} goal={fileGoal} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => { setFileGoal(undefined); show({ kind: "file", path, worktree: place, isPreview: !isPinned }); }} />}
-                    {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"), { file: hit.path })} />}
-                    {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, citation) => openFile(worktree, citation.path, citation.start_line, citation)} onModelSettings={onModelSettings} />}
-                    {right.panel === "changes" && (diffGroup && isShown ?
-                      <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []} onGit={setGit} view={gitView}
-                        onSession={(id) => { const session = sessions.find((item) => item.id === id); if (session) pickSession(session); }}
-                        toggle={(id) => setIncludedByTab((all) => ({ ...all, [groupKey]: toggleSource(all[groupKey] ?? [], id) }))}>
-                        {treeChanges()}
-                      </SessionChanges> : treeChanges())}
-                    {right.panel === "comments" && <CommentsPanel key={reviewKey(place, viewed)} progress={reviewProgress(reviews[choice?.path ?? ""], worktreeRevision(statusOf(place)))} onProgress={(progress) => choice && record(choice.path, progress)} onCompose={compose} onShow={showDiff} />}
-                  </ReviewView>
+                  <RenderBoundary resetKey={`${right.panel}:${place}`} area={RIGHT_PANELS[right.panel].title}>
+                    <ReviewView shelf={shelf} worktree={selected} branch={viewed}>
+                      {right.panel === "files" && <FilesPanel worktree={place} title={branchOf(place)} goal={fileGoal} current={shown?.kind === "file" ? shown.path : undefined} onOpen={(path, isPinned) => { setFileGoal(undefined); show({ kind: "file", path, worktree: place, isPreview: !isPinned }); }} />}
+                      {right.panel === "search" && <SearchPanel root={folder.path} search={search} focusTurn={searchTurn} onContext={(hit) => attach(hit.repository, nameIn(hit.repository, hit.path), hit.start_line, hit.text.split("\n"), { file: hit.path })} />}
+                      {right.panel === "ask" && <AskPanel key={asking.scope} state={asking} place={branchOf(place)} focusTurn={askTurn} onOpen={(worktree, citation) => openFile(worktree, citation.path, citation.start_line, citation)} onModelSettings={onModelSettings} />}
+                      {right.panel === "changes" && (diffGroup && isShown ?
+                        <SessionChanges branches={agents.branches} key={groupKey} active={diffGroup.active} others={diffGroup.others} included={includedByTab[groupKey] ?? []} onGit={setGit} view={gitView}
+                          onSession={(id) => { const session = sessions.find((item) => item.id === id); if (session) pickSession(session); }}
+                          toggle={(id) => setIncludedByTab((all) => ({ ...all, [groupKey]: toggleSource(all[groupKey] ?? [], id) }))}>
+                          {treeChanges()}
+                        </SessionChanges> : treeChanges())}
+                      {right.panel === "comments" && <CommentsPanel key={reviewKey(place, viewed)} progress={reviewProgress(reviews[choice?.path ?? ""], worktreeRevision(statusOf(place)))} onProgress={(progress) => choice && record(choice.path, progress)} onCompose={compose} onShow={showDiff} />}
+                    </ReviewView>
+                  </RenderBoundary>
                 ) : (
                   <div className="fl-card" />
                 )}
@@ -757,26 +761,28 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
           <RightIcons shown={right.isOpen ? right.panel : undefined} comments={comments} onPick={toggleRight} lead={<InboxBell feed={inbox} trees={choices} onOpen={openInboxItem} />} />
         </div>
       </AppShell>
-      {git && gitTree && <GitDialog key={git.worktree} goal={git} onGoal={setGit} path={gitTree.path} sources={gitSources} status={statusOf(git.worktree)} view={gitView} onClose={() => setGit(undefined)} />}
-      {request && request.root === root && <AgentRequest key={root} request={request.draft} status={request.draft.handoff && statusOf(request.draft.handoff.treeId)} tree={choices.find(({ path }) => path === request.draft.worktree)} liveSessions={sessions} sessions={receivers(request.draft, sessions, agents.agents ?? [])} onSend={deliver} onClose={() => setRequest(undefined)} />}
+      {git && gitTree && <RenderBoundary key={git.worktree} area={t("dialog")} onClose={() => setGit(undefined)}><GitDialog goal={git} onGoal={setGit} path={gitTree.path} sources={gitSources} status={statusOf(git.worktree)} view={gitView} onClose={() => setGit(undefined)} /></RenderBoundary>}
+      {request && request.root === root && <RenderBoundary key={root} area={t("dialog")} onClose={() => setRequest(undefined)}><AgentRequest request={request.draft} status={request.draft.handoff && statusOf(request.draft.handoff.treeId)} tree={choices.find(({ path }) => path === request.draft.worktree)} liveSessions={sessions} sessions={receivers(request.draft, sessions, agents.agents ?? [])} onSend={deliver} onClose={() => setRequest(undefined)} /></RenderBoundary>}
       <InboxToasts feed={inbox} trees={choices} onOpen={openInboxItem} host={frame.current?.closest(".fl-root")} />
       {contextMenu.menu && <ContextMenu menu={contextMenu.menu} onClose={contextMenu.close} />}
       {(contextFailure || agents.isLate) && <div className="ws-context-error" role="alert">{contextFailure ?? t("sessionsAreNotAnswering")}</div>}
       {creating && frame.current && (
-        <NewAgent
-          worktree={creating.worktree}
-          anchor={creating.anchor}
-          root={frame.current.closest<HTMLElement>(".fl-root")!}
-          agents={agents}
-          taken={[...choices.flatMap(({ branch, path }) => [branch ?? "", path]), ...sessions.map(({ branch }) => branch)]}
-          sharing={sessions.filter((session) => session.worktree === creating.worktree.path && isActive(session)).map(({ name }) => name)}
-          onSettings={() => {
-            setCreating(undefined);
-            onAgentSettings();
-          }}
-          onCreated={created}
-          onClose={() => setCreating(undefined)}
-        />
+        <RenderBoundary area={t("dialog")} onClose={() => setCreating(undefined)}>
+          <NewAgent
+            worktree={creating.worktree}
+            anchor={creating.anchor}
+            root={frame.current.closest<HTMLElement>(".fl-root")!}
+            agents={agents}
+            taken={[...choices.flatMap(({ branch, path }) => [branch ?? "", path]), ...sessions.map(({ branch }) => branch)]}
+            sharing={sessions.filter((session) => session.worktree === creating.worktree.path && isActive(session)).map(({ name }) => name)}
+            onSettings={() => {
+              setCreating(undefined);
+              onAgentSettings();
+            }}
+            onCreated={created}
+            onClose={() => setCreating(undefined)}
+          />
+        </RenderBoundary>
       )}
     </div>
   );

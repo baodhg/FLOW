@@ -885,6 +885,7 @@ interface Commands extends McpCommands, UsageCommands {
   resource_device: { input: { metric: Metric }; output: ResourceDevice };
   read_connection: { input: undefined; output: Connection };
   set_connection_checks: { input: { enabled: boolean }; output: Connection };
+  hide_secrets: { input: { text: string }; output: string };
   fit_resources: { input: { height: number }; output: null };
   close_resources: { input: undefined; output: null };
   list_past_sessions: { input: { query: string; reload: boolean }; output: Success<PastSessionList> };
@@ -925,6 +926,7 @@ export const cancelAsk = (queryId: string) => call("cancel_ask", { query_id: que
 export const readModelState = (server: string) => call("model_state", { server });
 export const listFolder = (path: string) => call("list_folder", { path });
 export const listFiles = (worktree: string) => call("list_files", { worktree });
+export const hideSecrets = (text: string) => call("hide_secrets", { text });
 export const readInterface = () => call("read_interface");
 export const saveInterface = (name: string, value: unknown) => call("save_interface", { name, value });
 export const readFile = (path: string) => call("read_file", { path });

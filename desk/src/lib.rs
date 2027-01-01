@@ -163,6 +163,7 @@ pub fn configure<R: Runtime>(
             commands::list_files,
             commands::read_interface,
             commands::save_interface,
+            commands::hide_secrets,
             commands::list_worktrees,
             handoffs::list_handoffs,
             handoffs::read_handoff,
