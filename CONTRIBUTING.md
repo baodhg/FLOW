@@ -152,7 +152,7 @@ It starts six Desks at once for 30 seconds, kills about half of them, and fails 
 
 `desk/` is the Tauri shell and `ui/` is its React interface. Run the full set above when you touch either folder, or a core function that `desk/` calls. After building the interface, open the app with `cargo run --locked -p flow-desk -- .`.
 
-Build the release app with the Tauri CLI, version 2.13.0: `cd desk && cargo tauri build -- --locked`. The shell is untested on Linux, where Tauri also needs the WebKitGTK development packages.
+Build the release app with the Tauri CLI, version 2.13.0: `node .github/scripts/release_bundle.mjs`. It removes your folder names from the binaries, prints their SHA-256, and fails when a path is left or the declared macOS version is lower than the binary needs. Add `check` to inspect an app that is already built. The shell is untested on Linux, where Tauri also needs the WebKitGTK development packages.
 
 To work on the interface, run the real Desk in a browser instead of rebuilding the app:
 

@@ -130,7 +130,7 @@ cargo install tauri-cli --version 2.13.0 --locked
 cd desk && cargo tauri build -- --locked
 ```
 
-Gói nằm ở `target/release/bundle/macos/FLOW.app`. Gói chưa được ký bằng Developer ID, nên chỉ dùng trên máy Mac đã dựng ra nó.
+Gói nằm ở `target/release/bundle/macos/FLOW.app`. Gói chưa được ký bằng Developer ID, nên chỉ dùng trên máy Mac đã dựng ra nó. Gói khai macOS 11.0, bản thấp nhất binary nhận, nhưng mới thử trên macOS 27.3.
 
 Muốn cập nhật hoặc quay về bản cũ thì chuyển sang phiên bản cần dùng rồi dựng lại. Agent và terminal đang chạy được giữ qua các bản có tiến trình giữ phiên. Bản 0.2.0 chưa có, nên hãy kết thúc các phiên trước khi chuyển từ hoặc về 0.2.0.
 

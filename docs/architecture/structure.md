@@ -783,6 +783,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `.github/scripts/issue_intake.mjs` | Quy tắc mục bắt buộc, nhãn trạng thái và điều kiện `ready` |
 | `.github/scripts/issue_intake.test.mjs` | Test quy tắc nhận issue, đọc các mẫu thật |
 | `.github/scripts/issue_sync.mjs` | Đọc issue hoặc PR từ GitHub rồi áp quy tắc; không có `--apply` thì chỉ in |
+| `.github/scripts/release_bundle.mjs` | Dựng app phát hành không mang đường dẫn máy dựng, rồi kiểm đường dẫn, bản macOS tối thiểu và in SHA-256 |
+| `.github/scripts/release_bundle.test.mjs` | Test đường dẫn còn sót và bản macOS khai sai |
 | `.github/scripts/issue_text.mjs` | Tách mục và tiêu chí từ thân issue |
 | `.github/workflows/issues.yml` | Áp quy tắc mỗi khi issue được tạo, sửa, đổi nhãn, đóng hoặc mở lại |
 
