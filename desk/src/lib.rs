@@ -217,6 +217,14 @@ pub fn configure<R: Runtime>(
             #[cfg(target_os = "macos")]
             monitor::resource_apps,
             #[cfg(target_os = "macos")]
+            monitor::resource_device,
+            #[cfg(target_os = "macos")]
+            monitor::read_connection,
+            #[cfg(target_os = "macos")]
+            monitor::set_connection_checks,
+            #[cfg(target_os = "macos")]
+            panel::fit_resources,
+            #[cfg(target_os = "macos")]
             panel::close_resources,
         ])
         .setup(|app| {
@@ -242,12 +250,13 @@ pub fn restore<R: Runtime>(app: &AppHandle<R>) -> agent_runtime::NotRestored {
 }
 
 pub fn run(folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
-    start(assemble(
+    let app = assemble(
         Builder::default(),
         context(),
         folder,
         window::Confirmation::by(window::ask_to_save),
-    )?);
+    )?;
+    start(app, MenuBarItems::Shown);
     Ok(())
 }
 
@@ -285,16 +294,26 @@ pub fn assemble(
     .build(context)?)
 }
 
-pub fn start(app: App) {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuBarItems {
+    Shown,
+    Hidden,
+}
+
+pub fn start(app: App, items: MenuBarItems) {
     #[cfg(target_os = "macos")]
-    run_with_monitor(app);
+    run_with_monitor(app, items);
     #[cfg(not(target_os = "macos"))]
-    app.run(on_event);
+    {
+        let _ = items;
+        app.run(on_event);
+    }
 }
 
 #[cfg(target_os = "macos")]
-fn run_with_monitor(app: App) {
-    let stop = match monitor::start(app.handle(), panel::is_open, panel::toggle) {
+fn run_with_monitor(app: App, items: MenuBarItems) {
+    let on_click = (items == MenuBarItems::Shown).then_some(panel::toggle as menu_bar::OnClick<_>);
+    let stop = match monitor::start(app.handle(), panel::is_open, on_click) {
         Ok(stop) => {
             monitor::mark_running(app.handle());
             Some(stop)

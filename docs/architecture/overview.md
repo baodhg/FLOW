@@ -11,7 +11,7 @@ Tệp này mô tả FLOW hiện gồm những phần nào và các phần ghép 
               context_source
               commit_draft · past_sessions · agent_usage · running_model
 1 Nguồn       git · git_index · git_write · git_ignore · git_conflicts · git_branches · git_history · check_log · pull_requests · exposed_secrets · changed_paths · branch_trail
-              workspace · harness · runtime · machine · monitor · app_usage · transcripts · agent_protocol
+              workspace · harness · runtime · machine · monitor · app_usage · device · connection · transcripts · agent_protocol
 0 Nền         error · process · text
 ```
 
@@ -58,7 +58,9 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `changed_paths` | 1 nguồn | Liệt kê tên tệp đã đổi kèm giờ sửa, từ `git status` và từ khoảng commit | `error`, `git`, `process` |
 | `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `git_branches`, `process` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process`, `workspace` |
-| `app_usage` | 1 nguồn | CPU, RAM, mạng gộp theo ứng dụng trên macOS | `monitor`, `process` |
+| `app_usage` | 1 nguồn | CPU, RAM, ổ đĩa, mạng gộp theo ứng dụng trên macOS | `monitor`, `process` |
+| `connection` | 1 nguồn | Đo internet khi người dùng bật, theo ADR-0032 | `process` |
+| `device` | 1 nguồn | Nhiệt độ, ổ trong máy và kết nối mạng trên macOS | `app_usage`, `process` |
 | `monitor` | 1 nguồn | Bộ đếm tài nguyên động của macOS | `machine`, `process` |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |
 | `runtime` | 1 nguồn | Gọi llama-server trên loopback và kiểm trần 256 token suy nghĩ mỗi lượt đọc và trả lời | `error`, `workspace` |
@@ -328,15 +330,16 @@ Lý do của từng lựa chọn nằm ở [sổ quyết định](../decisions/R
 
 REQ-034 chạy trong tiến trình Desk, một bộ lấy mẫu dùng chung cho thanh menu, bảng và dải đo trong cửa sổ chính.
 
-- `monitor` lấy mẫu mỗi hai giây, giữ đủ hai phút trong RAM. Ba khoảng dài giữ trung bình 10 giây, 30 giây và 5 phút, cũng chỉ trong RAM, không ghi ra tệp. `systemstat` đọc CPU và bộ nhớ, `sysinfo` đọc mạng; cả hai là API Rust an toàn nên phần này không cần `unsafe`. Áp lực bộ nhớ đọc bằng `sysctl`, mỗi hai giây khi bảng mở và mỗi mười giây khi đóng.
+- `monitor` lấy mẫu mỗi hai giây, mỗi giây khi bảng thanh menu mở và gộp hai mẫu thành một điểm lịch sử, giữ đủ hai phút trong RAM. Ba khoảng dài giữ trung bình 10 giây, 30 giây và 5 phút, cũng chỉ trong RAM, không ghi ra tệp. `systemstat` đọc CPU và bộ nhớ, `sysinfo` đọc mạng; cả hai là API Rust an toàn nên phần này không cần `unsafe`. Áp lực bộ nhớ đọc bằng `sysctl`, ở mỗi mẫu khi bảng mở và mỗi mười giây khi đóng.
 - GPU và ổ đĩa đọc bằng `ioreg`, không cần quyền quản trị. Mỗi lần là một tiến trình con, nên nhịp đọc theo việc có ai đang xem: trang vừa hỏi số đo trong sáu giây thì mỗi loại bốn giây một lần, không thì mười giây một lần. Mười giây bằng một điểm của khoảng 15 phút, nên các khoảng dài vẫn đủ điểm. Trang ngừng hỏi khi bị che và hỏi lại ngay khi hiện ra.
-- Ba mục trên thanh menu vẽ thẳng ra ảnh ít nhất hai điểm ảnh mỗi điểm; độ rộng chỉ đặt lại khi đổi.
-- Nhiệt độ và xung nhịp chưa có vì cần API riêng của Apple.
+- Bốn mục trên thanh menu vẽ thẳng ra ảnh ít nhất hai điểm ảnh mỗi điểm; độ rộng chỉ đặt lại khi đổi.
+- `device` chỉ chạy khi bảng hoặc thẻ mở, năm giây một lần và chỉ đọc phần của mục đang xem. Nhiệt độ CPU lấy cảm biến nóng nhất của chip qua `sysinfo`. Ổ đĩa đọc bằng `diskutil` và `ioreg`. Kết nối đọc bằng `route`, `ifconfig`, `networksetup` và bộ đếm của `sysinfo`. Không lệnh nào gửi gói tin ra ngoài máy hay cần quyền quản trị.
+- Xung nhịp chưa có vì cần `unsafe` hoặc quyền quản trị.
 - Biểu đồ tự vẽ bằng SVG và trôi bằng `motion/mini` có sẵn. Không dùng thư viện biểu đồ vì phải giữ thang cố định và để đứt chỗ thiếu mẫu.
 - Phép đo mạng cộng các giao diện `en*`. Tập giao diện đổi hoặc bộ đếm giảm thì đợi mẫu kế tiếp.
 - `agent_usage` phục vụ Tổng quan qua `read_agent_usage` và `set_usage_source`. Desk tuần tự hoá hai lệnh ngoài luồng giao diện. Mỗi lần đọc kiểm tra lại danh sách tệp và vùng được phép. Bộ nhớ đệm theo thiết bị, inode, kích thước và thời điểm sửa chỉ chứa sự kiện đã tách. Tệp không đổi trong 60 ngày không được mở. Khi tệp thay đổi, đọc lại toàn tệp trong trần 512 MB.
 - Với Claude, gộp giá trị lớn nhất từng bộ đếm theo mã phản hồi và yêu cầu, dùng UUID khi thiếu mã phản hồi. Với Codex, tính từ `last_token_usage`, dùng mã lượt và mốc tổng để đối chiếu bản lặp cùng bộ đếm, dự phòng theo thời điểm và bộ đếm. Không cộng tổng tích luỹ hay cộng suy nghĩ lần nữa. Tổng hợp theo ô 15 phút, phiên, model và worktree. Ảnh hạn mức mới nhất của mỗi cửa sổ giữ thời gian ghi để giao diện nhận ra ảnh cũ hoặc hết hạn.
-- `app_usage` chỉ chạy khi bảng mở, năm giây một lần: `ps` cho CPU, `top` cho RAM, `nettop` cho mạng ngoài máy. Dùng công cụ của hệ điều hành vì chúng đọc được cả tiến trình của hệ thống. RAM lấy từ `top` vì RSS bỏ sót phần đã nén.
+- `app_usage` chỉ chạy khi bảng mở, năm giây một lần: `ps` cho CPU, `top` cho RAM, `libproc` cho ổ đĩa, `nettop` cho mạng ngoài máy. `libproc` chỉ đọc được tiến trình của người dùng, số còn lại được đếm và hiện. Các mục khác dùng công cụ của hệ điều hành vì chúng đọc được cả tiến trình của hệ thống. RAM lấy từ `top` vì RSS bỏ sót phần đã nén.
 - Bảng là một cửa sổ webview riêng, tạo khi mở và huỷ khi đóng. Cửa sổ này không gọi được lệnh đọc mã. Desk đưa nền và chuyển động đã chọn vào địa chỉ của bảng, nên bảng cũng không cần quyền đọc cài đặt.
 - Đóng cửa sổ chính thì Desk ở lại thanh menu. "Thoát FLOW", `⌘Q` hoặc thoát từ Dock thì Desk dừng hẳn. Terminal và agent chạy tiếp trong cả hai trường hợp, theo [ADR-0028](../decisions/ADR-0028-session-host.md).
 

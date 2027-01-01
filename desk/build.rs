@@ -100,6 +100,10 @@ const COMMANDS: &[&str] = &[
     "resume_past_session",
     "resources",
     "resource_apps",
+    "resource_device",
+    "read_connection",
+    "set_connection_checks",
+    "fit_resources",
     "close_resources",
 ];
 

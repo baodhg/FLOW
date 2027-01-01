@@ -809,6 +809,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `server`, `staged_revision` của `draft_commit_message` | Địa chỉ model loopback và mã phần đã stage người dùng vừa xem; `stop_commit_draft` dừng lần soạn đang chạy |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
 | `enabled` của `set_update_checks` | Lưu `update_checks` bằng false khi tắt, bỏ khoá khi bật. `read_update_settings`, `check_for_updates` và `open_release` không nhận tham số |
+| `enabled` của `set_connection_checks` | Lưu `connection_checks` bằng true khi bật, bỏ khoá khi tắt; trả `Connection` |
 | `enabled` của `set_pull_watch` | Lưu `pull_watch` bằng false khi tắt, bỏ khoá khi bật; trả giá trị vừa lưu như `read_pull_watch` |
 | `commits` của `read_commit_checks` | Tối đa 100 mã commit đầy đủ; mã chưa push bị loại trước khi hỏi GitHub. Công tắc tắt thì trả danh sách rỗng, `poll_pull_request` trả null |
 | `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |
@@ -942,12 +943,15 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | Trường | Kiểu | Nghĩa |
 |---|---|---|
 | `Resources.interval_seconds` | số nguyên | Khoảng cách giữa hai mẫu, giây |
+| `Resources.refresh_seconds` | số nguyên | Nên hỏi lại sau bao nhiêu giây; 1 khi bảng thanh menu đang mở |
 | `Resources.span_seconds` | số nguyên | Độ dài khoảng đang xem, giây |
 | `Resources.step_seconds` | số nguyên | Mỗi mẫu đại diện cho bao nhiêu giây; lớn hơn `interval_seconds` thì là trung bình |
 | `Resources.newest_at` | số nguyên hoặc null | Lúc lấy mẫu mới nhất, mili giây từ 1970 |
 | `Resources.facts` | `Facts` | Thông tin máy đổi chậm |
 | `Resources.samples` | danh sách `TimedSample` | Lịch sử mẫu của khoảng đang xem, cũ trước mới sau; dài hơn khoảng đó tối đa hai bước |
+| `Resources.current` | `TimedSample` hoặc null | Mẫu vừa đo, có thể mới hơn điểm cuối của `samples` |
 | `Resources.pressure` | chuỗi hoặc null | Áp lực bộ nhớ; null khi không đọc được |
+| `Resources.pressure_percent` | số nguyên hoặc null | 100 trừ phần bộ nhớ macOS báo còn cấp được (`kern.memorystatus_level`) |
 | `Resources.core_groups` | danh sách `CoreGroup` | Nhóm nhân của chip; rỗng khi không nhận ra |
 | `TimedSample.age_seconds` | số thực | Tuổi của mẫu lúc trả lời, giây |
 | `TimedSample.cpu` | `Cpu` hoặc null | Tải CPU; null khi không đọc được |
@@ -981,15 +985,40 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `Rates.sent` | số thực | Byte gửi mỗi giây |
 | `AppList.apps` | danh sách `AppUsage` | Tối đa 20 ứng dụng dùng nhiều nhất |
 | `AppList.total` | số nguyên | Số ứng dụng trước khi cắt danh sách |
+| `AppList.unreadable` | số nguyên | Số tiến trình macOS không cho đọc số byte ổ đĩa; 0 ở các mục khác |
 | `AppList.measuring` | đúng hoặc sai | Đúng khi mới có một lần đọc nên chưa tính được tốc độ |
 | `AppUsage.name` | chuỗi | Tên ứng dụng |
 | `AppUsage.processes` | số nguyên | Số tiến trình được gộp |
-| `AppUsage.value` | số thực | Phần trăm CPU, byte RAM hoặc byte mạng mỗi giây, theo mục đang xem |
-| `AppUsage.network` | `Rates` hoặc null | Hai chiều mạng; null ở mục CPU và RAM |
+| `AppUsage.value` | số thực | Phần trăm CPU, byte RAM, hoặc byte ổ đĩa hay mạng mỗi giây, theo mục đang xem |
+| `AppUsage.rates` | `Rates` hoặc null | Hai chiều của mạng hoặc ổ đĩa; với ổ đĩa `received` là đọc, `sent` là ghi; null ở mục CPU và RAM |
 | `AppUsage.members` | danh sách `AppProcess` | Tối đa 6 tiến trình dùng nhiều nhất |
 | `AppProcess.name` | chuỗi | Tên chương trình |
 | `AppProcess.pid` | số nguyên | Mã tiến trình |
 | `AppProcess.value` | số thực | Như `AppUsage.value` |
+| `Connection.enabled` | đúng hoặc sai | Người dùng đã bật đo kết nối; sai thì các trường đo để trống |
+| `Connection.target` | chuỗi | Địa chỉ nhận ping |
+| `Connection.checks` | danh sách `Check` | Tối đa 90 lần đo gần nhất, cũ trước mới sau |
+| `Connection.latency_ms` | số thực hoặc null | Độ trễ lần đo cuối, mili giây; null khi không có phản hồi |
+| `Connection.jitter_ms` | số thực hoặc null | Chênh lệch trung bình giữa hai lần có phản hồi liền nhau |
+| `Connection.problem` | chuỗi hoặc null | Nguyên nhân khi không chạy được lệnh đo |
+| `Check.age_seconds` | số thực | Tuổi của lần đo, giây |
+| `Check.latency_ms` | số thực hoặc null | Độ trễ; null khi không có phản hồi |
+| `Device.processor_temperature` | số thực hoặc null | Cảm biến nóng nhất của chip, độ C; chỉ có ở mục CPU |
+| `Device.drive` | `Drive` hoặc null | Ổ trong máy; chỉ có ở mục ổ đĩa |
+| `Device.link` | `Link` hoặc null | Kết nối mạng mặc định; null ở mục khác hoặc khi máy chưa nối mạng |
+| `Drive.name` | chuỗi hoặc null | Tên ổ |
+| `Drive.read` | số nguyên hoặc null | Byte đã đọc từ lúc bật máy |
+| `Drive.written` | số nguyên hoặc null | Byte đã ghi từ lúc bật máy |
+| `Drive.temperature` | số nguyên hoặc null | Độ C, theo SMART |
+| `Drive.health` | số nguyên hoặc null | 100 trừ phần trăm độ bền đã dùng theo SMART |
+| `Drive.is_verified` | đúng, sai hoặc null | Ổ tự báo đạt SMART; null khi ổ không hỗ trợ |
+| `Link.interface` | chuỗi | Tên giao diện, ví dụ `en0` |
+| `Link.port` | chuỗi hoặc null | Tên cổng, ví dụ Wi-Fi |
+| `Link.is_active` | đúng, sai hoặc null | Giao diện đang nối; null khi macOS không báo |
+| `Link.hardware_address` | chuỗi hoặc null | Địa chỉ MAC |
+| `Link.addresses` | danh sách chuỗi | IP nội bộ, bỏ địa chỉ tạm và địa chỉ liên kết |
+| `Link.received` | số nguyên hoặc null | Byte nhận từ lúc bật máy |
+| `Link.sent` | số nguyên hoặc null | Byte gửi từ lúc bật máy |
 
 ### Terminal trong Desk
 
@@ -1023,7 +1052,7 @@ Kênh của mỗi terminal chở đầu ra dạng byte và ba loại tin, phân 
 | Lý do agent không nhận server MCP | `no_server_flag`, `event_stream` |
 | Lý do server MCP không đọc được | `not_json`, `not_a_block`, `empty_block`, `not_an_object`, `needs_connection`, `invalid_url`, `arguments_not_text`, `environment_not_text`, `headers_not_text`, `invalid_variable_name`, `invalid_header_name`, `control_character`, `unknown_transport`, `unclosed_quote`, `trailing_backslash`, `curly_quote`, `long_dash`, `missing_command`, `agent_command`, `unreadable` |
 
-**Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. **Bảng tài nguyên** mở ra từ thanh menu, mỗi lần hiện một trong ba chỉ số CPU, RAM, Mạng, dùng chung lịch sử mẫu của bộ đo. **Dải đo** là cụm CPU, RAM, Swap, GPU, Ổ đĩa, Mạng ở thanh trạng thái của Desk. **Thẻ chỉ số** mở ra khi bấm một mục trong dải đo và chỉ nói về mục đó. **Áp lực bộ nhớ** là mức macOS tự báo: `normal`, `warning`, `critical`. **Ứng dụng** trong bảng là các tiến trình cùng một gói `.app` ngoài cùng; tiến trình của FLOW và `llama-server` do FLOW mở gộp thành FLOW.
+**Bộ đo tài nguyên** là phần của Desk hiển thị CPU, RAM, SSD và lưu lượng mạng trên thanh menu macOS. Tốc độ mạng tính theo byte mỗi giây trên các giao diện có tên bắt đầu bằng `en`. **Bảng tài nguyên** mở ra từ thanh menu, mỗi lần hiện một trong bốn chỉ số CPU, RAM, SSD, Mạng, dùng chung lịch sử mẫu của bộ đo. **Dải đo** là cụm CPU, RAM, Swap, GPU, Ổ đĩa, Mạng ở thanh trạng thái của Desk. **Thẻ chỉ số** mở ra khi bấm một mục trong dải đo và chỉ nói về mục đó. **Áp lực bộ nhớ** là mức macOS tự báo: `normal`, `warning`, `critical`. **Ứng dụng** trong bảng là các tiến trình cùng một gói `.app` ngoài cùng; tiến trình của FLOW và `llama-server` do FLOW mở gộp thành FLOW.
 
 ## Quyền công cụ MCP
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { AppUsage, Metric, Resources, ResourceSample } from "../core";
-import { diskSize, joined, memorySize, percent, transferRate } from "../format";
+import type { AppUsage, Connection, Metric, ResourceDevice, Resources, ResourceSample } from "../core";
+import { diskSize, joined, memorySize, percent, totalSize, transferRate } from "../format";
 import type { Quantity } from "../format";
 import { LiveChart } from "../kit/LiveChart";
 import { useReorder } from "../kit/motion";
@@ -10,10 +10,10 @@ import { TrendChart } from "../kit/TrendChart";
 import type { TrendArea } from "../kit/TrendChart";
 import type { Series } from "../kit/trend";
 import { FailureNotice } from "./FailureNotice";
-import { useResourceApps } from "./useResources";
+import { useConnection, useResourceApps, useResourceDevice } from "./useResources";
 import { currentLocale, labels, t } from "../language";
 
-export type ResourceMetric = Metric | "swap" | "gpu" | "disk";
+export type ResourceMetric = Metric | "swap" | "gpu";
 type Chart = (label: string, areas: TrendArea[], range: [number, number], limitLabel: string, cadence?: number) => ReactNode;
 
 export const SLOTS = 60;
@@ -67,7 +67,7 @@ export function ResourceDetails({ metric, data, isLive = false }: { metric: Reso
   const [selectedAge, setSelectedAge] = useState<number | null>(null);
   const { samples } = data;
   const index = selectedAge === null ? samples.length - 1 : Math.max(0, samples.length - 1 - selectedAge);
-  const sample = samples[index]!;
+  const sample = selectedAge === null ? (data.current ?? samples[index]!) : samples[index]!;
   const selected = selectedAge === null ? null : index;
   const newest = samples.at(-1)!.age_seconds;
   const ages = samples.map(({ age_seconds }) => age_seconds - newest);
@@ -107,7 +107,7 @@ export function ResourceDetails({ metric, data, isLive = false }: { metric: Reso
   if (metric === "memory") return <MemoryDetails data={data} sample={sample} chart={chart} hasSwap={!isLive} />;
   if (metric === "swap") return <SwapDetails data={data} sample={sample} chart={chart} />;
   if (metric === "gpu") return <GpuDetails data={data} sample={sample} chart={chart} />;
-  if (metric === "disk") return <DiskDetails data={data} sample={sample} chart={chart} />;
+  if (metric === "disk") return <DiskDetails data={data} sample={sample} chart={chart} isLive={isLive} />;
   return <NetworkDetails data={data} sample={sample} chart={chart} />;
 }
 
@@ -121,6 +121,7 @@ function CpuDetails({ data, sample, chart }: DetailsProps) {
   const system = data.samples.map(({ cpu }) => cpu?.system ?? null);
   const total = data.samples.map(({ cpu }) => (cpu ? cpu.user + cpu.system : null));
   const cpu = sample.cpu;
+  const device = useResourceDevice("cpu");
   const groups = data.core_groups.length ? data.core_groups : cpu ? [{ kind: null, cores: cpu.cores.map((_, core) => core) }] : [];
   return (
     <>
@@ -166,6 +167,7 @@ function CpuDetails({ data, sample, chart }: DetailsProps) {
       <Facts
         rows={[
           [t("load1515Minutes"), data.facts.load?.map((value) => decimalText(value)).join(" · ")],
+          [t("temperature"), degrees(device.data?.processor_temperature)],
           [t("uptime"), data.facts.booted_at === null ? undefined : uptimeText(data.facts.booted_at)],
         ]}
       />
@@ -190,8 +192,9 @@ function MemoryDetails({ data, sample, chart, hasSwap }: DetailsProps & { hasSwa
     <>
       <header>
         <Big quantity={memory ? memorySize(memory.used) : undefined} suffix={memory ? `/ ${joined(memorySize(memory.total)).replace(",0", "")}` : undefined} />
+        <Fact label={t("ramShare")} value={text(memory ? percent((100 * memory.used) / memory.total) : undefined)} />
         {hasSwap && <Fact label="Swap" value={text(memory?.swap ? memorySize(memory.swap.used) : undefined)} />}
-        <PressureFact pressure={data.pressure} />
+        <PressureFact pressure={data.pressure} share={data.pressure_percent} />
       </header>
       {chart(t("ramInUse"), [{ from: zeros(used), to: used, tone: "wash" }], [0, total], memory ? joined(memorySize(total)).replace(",0", "") : "")}
       <div className="resource-parts" aria-hidden="true">
@@ -245,10 +248,12 @@ function GpuDetails({ data, sample, chart }: DetailsProps) {
   );
 }
 
-function DiskDetails({ data, sample, chart }: DetailsProps) {
-  const rates = data.samples.map(({ disk }) => disk && { up: disk.read, down: disk.written });
-  const disk = latest(data.samples, sample, ({ disk }) => disk);
+function DiskDetails({ data, sample, chart, isLive }: DetailsProps & { isLive: boolean }) {
+  const measured = isLive ? data.samples.map(({ disk }) => disk) : data.samples.map((point) => latest(data.samples, point, ({ disk }) => disk));
+  const rates = measured.map((disk) => disk && { up: disk.read, down: disk.written });
+  const disk = sample.disk ?? latest(data.samples, data.samples.includes(sample) ? sample : data.samples.at(-1)!, ({ disk }) => disk);
   const { volume } = data.facts;
+  const device = useResourceDevice("disk");
   return (
     <>
       <Flow labels={[t("read"), t("write")]} title={t("diskSpeed")} rates={rates} now={disk && { up: disk.read, down: disk.written }} chart={chart} cadence={COUNTER_STEPS * data.interval_seconds} />
@@ -267,6 +272,8 @@ function DiskDetails({ data, sample, chart }: DetailsProps) {
           />
         </>
       )}
+      {device.failure ? <FailureNotice title={t("cannotReadTheDevice")} failure={device.failure} /> : <Facts isList rows={driveRows(device.data?.drive)} />}
+      <Apps metric="disk" unit="" format={(value) => joined(transferRate(value))} />
     </>
   );
 }
@@ -274,9 +281,19 @@ function DiskDetails({ data, sample, chart }: DetailsProps) {
 function NetworkDetails({ data, sample, chart }: DetailsProps) {
   const rates = data.samples.map(({ network }) => network && { up: network.sent, down: network.received });
   const now = sample.network;
+  const device = useResourceDevice("network");
+  const connection = useConnection();
   return (
     <>
       <Flow labels={[t("upload"), t("download")]} title={t("networkSpeed")} rates={rates} now={now && { up: now.sent, down: now.received }} chart={chart} />
+      {device.failure ? (
+        <FailureNotice title={t("cannotReadTheDevice")} failure={device.failure} />
+      ) : device.data && !device.data.link ? (
+        <p className="fl-note">{t("noActiveConnection")}</p>
+      ) : (
+        <Facts isList rows={linkRows(device.data?.link)} />
+      )}
+      {connection.failure ? <FailureNotice title={t("cannotReadTheConnection")} failure={connection.failure} /> : <ConnectionDetails connection={connection.data} />}
       <Apps metric="network" unit="" format={(value) => joined(transferRate(value))} />
     </>
   );
@@ -318,11 +335,57 @@ function Flow({ labels, title, rates, now, chart, cadence }: { labels: [string, 
   );
 }
 
-function Facts({ rows }: { rows: [string, string | undefined][] }) {
+const degrees = (value: number | null | undefined) => (value == null ? undefined : `${Math.round(value)} °C`);
+const size = (value: number | null | undefined) => (value == null ? undefined : totalSize(value));
+
+function driveRows(drive: ResourceDevice["drive"] | undefined): Row[] {
+  const health = drive?.is_verified === false ? t("driveFailing") : drive?.health == null ? undefined : joined(percent(drive.health));
+  return [
+    [t("totalRead"), size(drive?.read), t("sinceStartup")],
+    [t("totalWritten"), size(drive?.written), t("sinceStartup")],
+    [t("temperature"), degrees(drive?.temperature)],
+    [t("driveHealth"), health],
+  ];
+}
+
+function linkRows(link: ResourceDevice["link"] | undefined): Row[] {
+  const state = link?.is_active == null ? undefined : link.is_active ? t("linkUp") : t("linkDown");
+  const addresses = link?.addresses.length ? link.addresses : [undefined];
+  return [
+    [t("totalSent"), size(link?.sent), t("sinceStartup")],
+    [t("totalReceived"), size(link?.received), t("sinceStartup")],
+    [t("networkInterface"), link ? (link.port ? `${link.port} (${link.interface})` : link.interface) : undefined],
+    [t("linkState"), state],
+    [t("hardwareAddress"), link?.hardware_address ?? undefined],
+    ...addresses.map((address): Row => [t("localAddress"), address]),
+  ];
+}
+
+const milliseconds = (value: number | null) => (value === null ? undefined : `${decimalText(value)} ms`);
+
+export function ConnectionDetails({ connection }: { connection?: Connection }) {
+  if (!connection) return null;
+  if (!connection.enabled) return <Facts isList rows={[[t("internet"), t("checksOff"), t("turnOnConnectionChecks")]]} />;
+  const last = connection.checks.at(-1);
+  const state = connection.problem ? undefined : last && (last.latency_ms === null ? t("offline") : t("online"));
   return (
-    <dl className="resource-legend resource-facts">
-      {rows.map(([label, value]) => (
-        <div key={label}>
+    <>
+      <Facts isList rows={[[t("internet"), state], [t("latency"), milliseconds(connection.latency_ms)], [t("jitter"), milliseconds(connection.jitter_ms)]]} />
+      {connection.problem && <p className="fl-note">{connection.problem}</p>}
+      <div className="resource-checks" role="img" aria-label={t("countOfTotalChecksAnswered", { count: connection.checks.filter(({ latency_ms }) => latency_ms !== null).length, total: connection.checks.length })}>
+        {connection.checks.map(({ latency_ms }, index) => <i key={index} data-lost={latency_ms === null || undefined} />)}
+      </div>
+    </>
+  );
+}
+
+type Row = [label: string, value: string | undefined, hint?: string];
+
+function Facts({ rows, isList = false }: { rows: Row[]; isList?: boolean }) {
+  return (
+    <dl className={`resource-legend ${isList ? "resource-rows" : "resource-facts"}`}>
+      {rows.map(([label, value, hint], index) => (
+        <div key={`${label}-${index}`} title={hint}>
           <dt>{label}</dt>
           <dd>{value ?? MISSING}</dd>
         </div>
@@ -331,13 +394,14 @@ function Facts({ rows }: { rows: [string, string | undefined][] }) {
   );
 }
 
-function PressureFact({ pressure }: { pressure: Resources["pressure"] }) {
+function PressureFact({ pressure, share = null }: { pressure: Resources["pressure"]; share?: number | null }) {
   return (
     <div className="resource-fact">
       {t("pressure")}
       <b>
         {pressure && pressure !== "normal" && <i className="resource-warning" />}
         {pressure ? PRESSURE_LABELS[pressure] : MISSING}
+        {share !== null && ` ${joined(percent(share))}`}
       </b>
     </div>
   );
@@ -377,10 +441,10 @@ function Apps({ metric, unit, format }: { metric: Metric; unit: string; format: 
         <span>
           {t("apps")}{data && !data.measuring && data.total > data.apps.length ? ` ${data.apps.length}/${data.total}` : ""}
         </span>
-        {metric === "network" ? (
+        {metric === "network" || metric === "disk" ? (
           <>
-            <span>↑</span>
-            <span>↓</span>
+            <span>{metric === "disk" ? t("read") : "↑"}</span>
+            <span>{metric === "disk" ? t("write") : "↓"}</span>
           </>
         ) : (
           <span>{unit}</span>
@@ -390,18 +454,19 @@ function Apps({ metric, unit, format }: { metric: Metric; unit: string; format: 
         {!data || data.measuring ? (
           <p className="fl-note">{t("measuring")}</p>
         ) : data.apps.length === 0 ? (
-          <p className="fl-note">{t("noAppIsTransferringData")}</p>
+          <p className="fl-note">{t(metric === "disk" ? "noAppIsUsingTheDisk" : "noAppIsTransferringData")}</p>
         ) : (
           data.apps.map((app) => (
-            <AppRow key={app.name} app={app} share={app.value / peak} format={format} isOpen={opened.includes(app.name)} onToggle={() => toggle(app.name)} />
+            <AppRow key={app.name} app={app} isReadFirst={metric === "disk"} share={app.value / peak} format={format} isOpen={opened.includes(app.name)} onToggle={() => toggle(app.name)} />
           ))
         )}
       </div>
+      {data && data.unreadable > 0 && <p className="fl-note resource-unreadable">{t("countProcessesUnreadable", { count: data.unreadable })}</p>}
     </>
   );
 }
 
-function AppRow({ app, share, format, isOpen, onToggle }: { app: AppUsage; share: number; format: (value: number) => string; isOpen: boolean; onToggle: () => void }) {
+function AppRow({ app, isReadFirst, share, format, isOpen, onToggle }: { app: AppUsage; isReadFirst: boolean; share: number; format: (value: number) => string; isOpen: boolean; onToggle: () => void }) {
   const hasMembers = app.processes > 1;
   const hidden = app.processes - app.members.length;
   return (
@@ -411,10 +476,10 @@ function AppRow({ app, share, format, isOpen, onToggle }: { app: AppUsage; share
         <span className="resource-chevron">{hasMembers && "›"}</span>
         <span className="resource-name">{app.name}</span>
         {hasMembers && <small>{app.processes}</small>}
-        {app.network ? (
+        {app.rates ? (
           <>
-            <b>{joined(transferRate(app.network.sent))}</b>
-            <b>{joined(transferRate(app.network.received))}</b>
+            <b>{joined(transferRate(isReadFirst ? app.rates.received : app.rates.sent))}</b>
+            <b>{joined(transferRate(isReadFirst ? app.rates.sent : app.rates.received))}</b>
           </>
         ) : (
           <b>{format(app.value)}</b>

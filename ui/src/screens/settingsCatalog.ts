@@ -202,7 +202,7 @@ export const MODULES: Module[] = [
   { id: "worktree", title: "Worktree", get detail() { return t("commandsRunWhenAnAgentWorktree"); }, get group() { return t("connections"); }, get keywords() { return t("setupArchiveCopyShared"); }, settings: [] },
   { id: "mcp", title: "MCP", get detail() { return t("serversSharedByEveryAgentOn"); }, get group() { return t("connections"); }, get keywords() { return t("serverToolClaudeCodexOpencodeUrl"); }, settings: [] },
   { id: "sharing", get title() { return t("mcpSharing"); }, get detail() { return t("whatOtherAgentsCanReadIn"); }, get group() { return t("connections"); }, get keywords() { return t("agentPermissionLocalOnlyStandardExtended"); }, settings: [] },
-  { id: "updates", get title() { return t("updatesAndGithub"); }, get detail() { return t("whatDeskReadsFromGithubCom"); }, get group() { return t("system"); }, get keywords() { return t("versionReleaseUpdatePullRequestCi"); }, settings: [] },
+  { id: "updates", get title() { return t("updatesAndNetwork"); }, get detail() { return t("whatDeskConnectsTo"); }, get group() { return t("system"); }, get keywords() { return t("versionReleaseUpdatePullRequestCi"); }, settings: [] },
   { id: "safety", get title() { return t("safety"); }, get detail() { return t("safeguardsAreAlwaysOnAndCannot"); }, get group() { return t("system"); }, get keywords() { return t("secretLoopbackRedact"); }, settings: [] },
   { id: "data", get title() { return t("settingsData"); }, get detail() { return t("whatDiffersFromTheDefault"); }, get group() { return t("system"); }, get keywords() { return t("jsonResetDefaultCopy"); }, settings: [] },
 ];

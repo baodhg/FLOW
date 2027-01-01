@@ -29,6 +29,11 @@ export function diskSize(bytes: number): Quantity {
   return { value: decimal(bytes / 1e12, 2), unit: "TB" };
 }
 
+export function totalSize(bytes: number): string {
+  if (bytes < 1e9) return joined({ value: decimal(bytes / 1e6, 0), unit: "MB" });
+  return joined(bytes < 1e12 ? { value: decimal(bytes / 1e9, 1), unit: "GB" } : diskSize(bytes));
+}
+
 export function transferRate(bytesPerSecond: number): Quantity {
   if (bytesPerSecond < 999_500) return { value: decimal(bytesPerSecond / 1e3, 0), unit: "KB/s" };
   return { value: decimal(bytesPerSecond / 1e6, bytesPerSecond < 9_950_000 ? 1 : 0), unit: "MB/s" };

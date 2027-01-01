@@ -328,14 +328,16 @@ Các mục dưới đây tạm chốt ngày 2026-12-24. Mỗi mục có icon, nh
 
 ### Bảng tài nguyên
 
-Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Bảng ở thanh menu có CPU, RAM và Mạng.
+Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Bảng ở thanh menu có CPU, RAM, SSD và Mạng; người dùng yêu cầu thêm SSD và đủ số liệu như Stats ngày 2027-01-01.
 
-- CPU, RAM và mạng là ba mục riêng trên thanh menu: mục đang mở có nền sáng riêng, bảng hiện ngay dưới nó và kéo được bằng `⌘`. Mỗi mục có hai dòng: nhãn nhỏ trên, số đậm dưới; mạng ghi tải lên trên, tải xuống dưới. Chữ một màu theo thanh menu; RAM căng thì có thêm tam giác cạnh nhãn.
+- CPU, RAM, SSD và mạng là bốn mục riêng trên thanh menu: mục đang mở có nền sáng riêng, bảng hiện ngay dưới nó và kéo được bằng `⌘`. Mỗi mục có hai dòng: nhãn nhỏ trên, số đậm dưới; mạng ghi tải lên trên, tải xuống dưới. Chữ một màu theo thanh menu; RAM căng thì có thêm tam giác cạnh nhãn.
 - Bấm chỉ số nào thì bảng mở đúng mục đó, ngay dưới thanh menu. Bấm lại, bấm ra ngoài hoặc `Esc` thì đóng. Bấm chuột phải có "Mở FLOW" và "Thoát FLOW".
-- Bảng giữ một cỡ 356 × 488 ở mọi mục. Trên cùng là tên chỉ số; muốn xem chỉ số khác thì bấm mục của nó trên thanh menu.
+- Bảng rộng 356 và cao theo nội dung, không vượt mép dưới màn hình. Danh sách ứng dụng cao cố định và cuộn riêng. Trên cùng là tên chỉ số; muốn xem chỉ số khác thì bấm mục của nó trên thanh menu.
 - Mỗi mục đi từ số lớn, biểu đồ hai phút gần nhất, phần cấu tạo, tới danh sách ứng dụng. Rê chuột trên biểu đồ thì các số phía trên và phần cấu tạo đổi theo lúc đó; danh sách ứng dụng luôn là hiện tại.
 - Mỗi loại nhân có màu riêng theo năng lực: ngọc cho Tiết kiệm, tím cho Hiệu năng, hồng đậm cho Siêu. Ba màu này chỉ dùng cho nhân CPU, luôn kèm nhãn.
 - Các phần của một tổng dùng một màu xanh với độ đậm khác nhau, luôn có nhãn. Tải lên và tải xuống dùng chung một thang.
+- Khi bảng mở, số lớn đổi mỗi giây; biểu đồ vẫn hai giây một điểm. Số nào không đọc được thì hiện dấu gạch.
+- SSD ghi phần trăm đã dùng. Bảng SSD có tổng đã đọc và ghi từ lúc bật máy, nhiệt độ và tình trạng. Bảng Mạng ghi mỗi thông tin kết nối một hàng, chữ chọn được để chép. Internet, độ trễ, độ biến thiên và 90 ô lịch sử chỉ có khi bật đo kết nối; chưa bật thì ghi "Chưa đo".
 - Tiến trình gộp theo ứng dụng, dải nền sau tên cho biết tỉ lệ so với ứng dụng đứng đầu. Bấm để xem tiến trình con. Danh sách bị cắt thì ghi số đang hiện trên tổng số.
 
 ### Cài đặt

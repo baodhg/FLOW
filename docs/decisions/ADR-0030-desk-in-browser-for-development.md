@@ -34,7 +34,7 @@ Muốn xem một thay đổi giao diện trên dữ liệu thật, người dùn
   - Bộ máy hiển thị là của trình duyệt. Safari cùng bộ máy với app, Chrome thì không.
   - Trình duyệt giữ vài phím tắt cho mình. Đã thử ⌘N: Chrome mở cửa sổ mới, kể cả ở chế độ cửa sổ ứng dụng. ⌘T và ⌘W nên được coi như vậy; dùng nút trên giao diện thay thế.
   - Tiến trình giữ phiên chạy từ binary, không phải từ app FLOW Agents, nên quyền riêng tư của macOS tính cho nơi mở lệnh.
-  - Bảng tài nguyên trên thanh menu lấy từ `ui/dist` lúc dựng lõi, không cập nhật ngay.
+  - Bản web không đặt mục nào lên thanh menu, vì nó thường chạy cùng lúc với app và sẽ hiện trùng CPU, RAM, mạng. Dải đo trong trang vẫn chạy. Người dùng chốt ngày 2027-01-01; trước đó bản web cũng vẽ các mục này.
 - Trang mất luồng tự quay lại bằng tên cũ của nó. Lõi kiểm và cấp chỗ trong cùng một thao tác: chỗ trống thì nhận, trang khác đang giữ thì từ chối. Trang bị từ chối hiện nút để dùng lại FLOW; chỉ người dùng bấm nút, mở hoặc tải lại trang mới giành được chỗ. Sửa ngày 2026-12-31: trước đó trang này tự giành chỗ của trang mở sau.
 - Lõi không phân biệt được người dùng tải lại trang với trình duyệt tự tải lại một thẻ nó đã bỏ khỏi bộ nhớ, nên trường hợp sau vẫn giành chỗ.
 - Tải lại trang làm mất chữ đang gõ dở, như khi app tải lại trang.

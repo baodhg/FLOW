@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { readModelState, readResourceApps, readResources, toFailure } from "../core";
-import type { AppList, Failure, Metric, Resources, Span } from "../core";
+import { readConnection, readModelState, readResourceApps, readResourceDevice, readResources, toFailure } from "../core";
+import type { AppList, Connection, Failure, Metric, ResourceDevice, Resources, Span } from "../core";
 import { nextCheck } from "../modelState";
 import type { ModelState } from "../modelState";
 import { pageClock, pollWhileVisible } from "../polling";
@@ -26,7 +26,7 @@ function usePolling<T>(read: () => Promise<T>, nextDelay: (data?: T) => number, 
 }
 
 export function useResources(span: Span): Answer<Resources> {
-  const answer = usePolling<Resources>(() => readResources(span), (data) => (data?.samples.length ? data.interval_seconds : 0.5) * 1000, span);
+  const answer = usePolling<Resources>(() => readResources(span), (data) => (data?.samples.length ? data.refresh_seconds : 0.5) * 1000, span);
   const shown = useRef<Answer<Resources>>({});
   if (answer.data || answer.failure) shown.current = answer;
   return shown.current;
@@ -34,5 +34,9 @@ export function useResources(span: Span): Answer<Resources> {
 
 export const useResourceApps = (metric: Metric) =>
   usePolling<AppList>(() => readResourceApps(metric), (data) => (data?.measuring ? FIRST_RATE_INTERVAL : APPS_INTERVAL), metric);
+
+export const useResourceDevice = (metric: Metric) => usePolling<ResourceDevice>(() => readResourceDevice(metric), () => APPS_INTERVAL, metric);
+
+export const useConnection = () => usePolling<Connection>(readConnection, () => APPS_INTERVAL, "connection");
 
 export const useModelState = (server: string) => usePolling<ModelState>(() => readModelState(server), nextCheck, server);
