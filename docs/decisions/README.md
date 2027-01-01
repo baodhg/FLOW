@@ -34,5 +34,6 @@
 | [ADR-0029](ADR-0029-several-desks.md) | Cho mở nhiều Desk cùng lúc | Đã chốt |
 | [ADR-0030](ADR-0030-desk-in-browser-for-development.md) | Chạy Desk trong trình duyệt khi phát triển | Đã chốt |
 | [ADR-0031](ADR-0031-issues-close-with-proof.md) | Issue chỉ đóng khi có minh chứng | Đã chốt |
+| [ADR-0032](ADR-0032-measure-the-connection.md) | Đo kết nối internet khi người dùng bật | Đã chốt |
 
 Thêm ADR: lấy số kế tiếp, giữ các mục Bối cảnh, Quyết định, Hệ quả, thêm một dòng vào bảng này. Thay một quyết định thì viết ADR mới và đổi trạng thái bản cũ thành `Đã thay thế`.

@@ -809,6 +809,7 @@ Lệnh IPC `model_state` nhận `server`, cũng phải là địa chỉ loopback
 | `server`, `staged_revision` của `draft_commit_message` | Địa chỉ model loopback và mã phần đã stage người dùng vừa xem; `stop_commit_draft` dừng lần soạn đang chạy |
 | `output` của `watch_branches` | Kênh nhận danh sách `BranchStatus` ngay khi gọi và mỗi khi có thay đổi |
 | `enabled` của `set_update_checks` | Lưu `update_checks` bằng false khi tắt, bỏ khoá khi bật. `read_update_settings`, `check_for_updates` và `open_release` không nhận tham số |
+| `enabled` của `set_connection_checks` | Lưu `connection_checks` bằng true khi bật, bỏ khoá khi tắt; trả `Connection` |
 | `enabled` của `set_pull_watch` | Lưu `pull_watch` bằng false khi tắt, bỏ khoá khi bật; trả giá trị vừa lưu như `read_pull_watch` |
 | `commits` của `read_commit_checks` | Tối đa 100 mã commit đầy đủ; mã chưa push bị loại trước khi hỏi GitHub. Công tắc tắt thì trả danh sách rỗng, `poll_pull_request` trả null |
 | `output` của `watch_inbox` | Kênh nhận `InboxState` ngay khi gọi và mỗi khi có thay đổi |
@@ -994,6 +995,14 @@ Trả về bảng tài nguyên qua IPC trên macOS, không có ở `--json` củ
 | `AppProcess.name` | chuỗi | Tên chương trình |
 | `AppProcess.pid` | số nguyên | Mã tiến trình |
 | `AppProcess.value` | số thực | Như `AppUsage.value` |
+| `Connection.enabled` | đúng hoặc sai | Người dùng đã bật đo kết nối; sai thì các trường đo để trống |
+| `Connection.target` | chuỗi | Địa chỉ nhận ping |
+| `Connection.checks` | danh sách `Check` | Tối đa 90 lần đo gần nhất, cũ trước mới sau |
+| `Connection.latency_ms` | số thực hoặc null | Độ trễ lần đo cuối, mili giây; null khi không có phản hồi |
+| `Connection.jitter_ms` | số thực hoặc null | Chênh lệch trung bình giữa hai lần có phản hồi liền nhau |
+| `Connection.problem` | chuỗi hoặc null | Nguyên nhân khi không chạy được lệnh đo |
+| `Check.age_seconds` | số thực | Tuổi của lần đo, giây |
+| `Check.latency_ms` | số thực hoặc null | Độ trễ; null khi không có phản hồi |
 | `Device.processor_temperature` | số thực hoặc null | Cảm biến nóng nhất của chip, độ C; chỉ có ở mục CPU |
 | `Device.drive` | `Drive` hoặc null | Ổ trong máy; chỉ có ở mục ổ đĩa |
 | `Device.link` | `Link` hoặc null | Kết nối mạng mặc định; null ở mục khác hoặc khi máy chưa nối mạng |

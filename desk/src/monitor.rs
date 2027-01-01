@@ -4,6 +4,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use flow_local::app_usage::{AppList, AppReader, Metric};
+use flow_local::connection::{self, Checks, Connection};
 use flow_local::device::{self, Device};
 use flow_local::error::{Error, ErrorCode};
 use flow_local::monitor::{
@@ -15,6 +16,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::answer::{Answer, answer};
 use crate::menu_bar::{self, MenuBar, OnClick};
+use crate::settings::SettingsFile;
 
 const INTERVAL: Duration = Duration::from_secs(2);
 const OPEN_INTERVAL: Duration = Duration::from_secs(1);
@@ -29,6 +31,7 @@ pub struct Monitor {
     reader: Mutex<AppReader>,
     read_at: Mutex<Option<Instant>>,
     running: AtomicBool,
+    connection: Mutex<Checks>,
 }
 
 #[derive(Default)]
@@ -148,6 +151,73 @@ pub fn resource_device(metric: Metric) -> Answer<Device> {
     })
 }
 
+#[tauri::command(async)]
+pub fn read_connection(
+    monitor: State<'_, Monitor>,
+    settings: State<'_, SettingsFile>,
+) -> Answer<Connection> {
+    answer("read_connection", |_| connection_now(&monitor, &settings))
+}
+
+#[tauri::command(async)]
+pub fn set_connection_checks(
+    enabled: bool,
+    monitor: State<'_, Monitor>,
+    settings: State<'_, SettingsFile>,
+) -> Answer<Connection> {
+    answer("set_connection_checks", |_| {
+        let mut checks = held(&monitor.connection);
+        settings.set_connection_checks(enabled)?;
+        checks.clear();
+        drop(checks);
+        connection_now(&monitor, &settings)
+    })
+}
+
+fn connection_now(monitor: &Monitor, settings: &SettingsFile) -> Result<Connection, Error> {
+    Ok(if settings.connection_checks()? {
+        held(&monitor.connection).answer(SystemTime::now())
+    } else {
+        Connection {
+            target: connection::TARGET,
+            ..Connection::default()
+        }
+    })
+}
+
+fn check_connection(
+    monitor: &Monitor,
+    settings: &SettingsFile,
+    check: impl FnOnce() -> Result<Option<f64>, String>,
+) {
+    if !settings.connection_checks().unwrap_or(false) {
+        held(&monitor.connection).clear();
+        return;
+    }
+    let outcome = check();
+    let mut checks = held(&monitor.connection);
+    if settings.connection_checks().unwrap_or(false) {
+        checks.record(SystemTime::now(), outcome);
+    }
+}
+
+fn watch_connection<R: Runtime>(app: &AppHandle<R>) -> std::io::Result<()> {
+    let app = app.clone();
+    std::thread::Builder::new()
+        .name("connection-checks".into())
+        .spawn(move || {
+            loop {
+                check_connection(
+                    &app.state::<Monitor>(),
+                    &app.state::<SettingsFile>(),
+                    connection::check,
+                );
+                std::thread::sleep(connection::INTERVAL);
+            }
+        })
+        .map(|_| ())
+}
+
 pub fn start<R: Runtime>(
     app: &AppHandle<R>,
     is_panel_open: fn(&AppHandle<R>) -> bool,
@@ -157,6 +227,7 @@ pub fn start<R: Runtime>(
     let mut bar = on_click
         .map(|on_click| MenuBar::build(app, on_click))
         .transpose()?;
+    watch_connection(app)?;
     let (stop, waits) = mpsc::channel();
     let app = app.clone();
     std::thread::Builder::new()
@@ -304,6 +375,53 @@ mod tests {
         assert!(!is_step_over(1, true));
         assert!(is_step_over(2, true));
         assert!(is_step_over(1, false));
+    }
+
+    #[test]
+    fn mặc_định_không_gọi_ra_ngoài_và_chỉ_đo_khi_công_tắc_bật() {
+        let folder = tempfile::TempDir::new().unwrap();
+        let path = folder.path().join("settings.json");
+        let settings = SettingsFile::new(path.clone());
+        let monitor = Monitor::default();
+        let refuse = || -> Result<Option<f64>, String> { panic!("must not leave the machine") };
+        check_connection(&monitor, &settings, refuse);
+        assert!(!connection_now(&monitor, &settings).unwrap().enabled);
+
+        settings.set_connection_checks(true).unwrap();
+        check_connection(&monitor, &settings, || Ok(Some(12.0)));
+        let answer = connection_now(&monitor, &settings).unwrap();
+        assert_eq!((answer.enabled, answer.latency_ms), (true, Some(12.0)));
+
+        settings.set_connection_checks(false).unwrap();
+        check_connection(&monitor, &settings, refuse);
+        assert!(
+            connection_now(&monitor, &settings)
+                .unwrap()
+                .checks
+                .is_empty()
+        );
+
+        std::fs::write(&path, r#"{"connection_checks": "yes"}"#).unwrap();
+        check_connection(&monitor, &settings, refuse);
+        assert!(connection_now(&monitor, &settings).is_err());
+    }
+
+    #[test]
+    fn tắt_giữa_lúc_đang_đo_thì_bỏ_kết_quả() {
+        let folder = tempfile::TempDir::new().unwrap();
+        let settings = SettingsFile::new(folder.path().join("settings.json"));
+        let monitor = Monitor::default();
+        settings.set_connection_checks(true).unwrap();
+        check_connection(&monitor, &settings, || {
+            settings.set_connection_checks(false).unwrap();
+            Ok(Some(12.0))
+        });
+        assert!(
+            held(&monitor.connection)
+                .answer(SystemTime::now())
+                .checks
+                .is_empty()
+        );
     }
 
     #[test]

@@ -145,6 +145,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/runtime.rs` | Gọi máy chủ model trên loopback |
 | `src/bench.rs` | Đo tốc độ model bằng mã thật |
 | `src/monitor.rs` | Lấy mẫu CPU, RAM, swap, áp lực bộ nhớ và mạng trên macOS |
+| `src/connection.rs` | Đo internet bằng một gói ping và giữ 90 lần gần nhất, theo ADR-0032 |
 | `src/device.rs` | Đọc nhiệt độ, ổ trong máy và kết nối mạng trên macOS |
 | `src/app_usage.rs` | Đọc CPU, RAM, ổ đĩa, mạng của tiến trình rồi gộp theo ứng dụng |
 | `src/machine.rs` | Đọc chip, RAM, swap, runtime đã cài |
@@ -553,6 +554,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/Inbox.tsx` | Chuông, bảng Hộp tin và thông báo nổi trong cửa sổ |
 | `ui/src/screens/UpdateSettings.tsx` | Công tắc, kiểm ngay, kết quả và tuổi lần kiểm bản mới |
 | `ui/src/screens/PullWatchSettings.tsx` | Công tắc tự đọc PR và CI |
+| `ui/src/screens/ConnectionSettings.tsx` | Công tắc đo kết nối internet |
 | `ui/src/screens/InboxSettings.tsx` | Nhóm Thông báo trong Cài đặt |
 | `ui/src/screens/useInbox.ts` | Nhận hộp tin qua kênh, giữ thông báo nổi, đánh dấu đã đọc |
 | `ui/src/screens/inbox.css` | Kiểu của hộp tin và thông báo nổi |

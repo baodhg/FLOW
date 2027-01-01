@@ -11,6 +11,7 @@ interface Screens {
   ResourceCard: unknown;
   ResourceChips: unknown;
   ResourceDetails: unknown;
+  ConnectionDetails: unknown;
   totalSize: (bytes: number) => string;
 }
 
@@ -21,7 +22,7 @@ const { outputFiles } = buildSync({
   export { createElement } from "react";
   export { renderToStaticMarkup } from "react-dom/server.edge";
   export { ResourceCard, ResourceChips } from "./ResourceStrip";
-  export { ResourceDetails } from "./ResourceDetails";
+  export { ConnectionDetails, ResourceDetails } from "./ResourceDetails";
   export { totalSize } from "../format";
 `,
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -143,4 +144,20 @@ test("tổng dữ liệu giữ một số lẻ", () => {
   assert.equal(screens.totalSize(11.66e9), "11,7 GB");
   assert.equal(screens.totalSize(6.31e12), "6,31 TB");
   assert.equal(screens.totalSize(45e6), "45 MB");
+});
+
+test("chưa bật đo kết nối thì nói là chưa đo, không báo mất mạng", () => {
+  const off = draw(screens.ConnectionDetails, { connection: { enabled: false, target: "1.1.1.1", checks: [], latency_ms: null, jitter_ms: null, problem: null } });
+  assert.match(off, /Chưa đo/);
+  assert.doesNotMatch(off, /Không phản hồi|Trực tuyến/);
+});
+
+test("đo kết nối phân biệt có phản hồi, mất phản hồi và lỗi lệnh", () => {
+  const check = (latency_ms: number | null) => ({ age_seconds: 0, latency_ms });
+  const drawn = (latency: number | null, problem: string | null = null) =>
+    draw(screens.ConnectionDetails, { connection: { enabled: true, target: "1.1.1.1", checks: [check(40), check(latency)], latency_ms: latency, jitter_ms: null, problem } });
+  assert.match(drawn(39.86), /Trực tuyến[\s\S]*39,9 ms/);
+  assert.match(drawn(null), /Không phản hồi/);
+  assert.equal(drawn(null).match(/data-lost/g)?.length, 1);
+  assert.match(drawn(null, "ping failed"), /Internet<\/dt><dd>—[\s\S]*ping failed/);
 });

@@ -219,6 +219,10 @@ pub fn configure<R: Runtime>(
             #[cfg(target_os = "macos")]
             monitor::resource_device,
             #[cfg(target_os = "macos")]
+            monitor::read_connection,
+            #[cfg(target_os = "macos")]
+            monitor::set_connection_checks,
+            #[cfg(target_os = "macos")]
             panel::fit_resources,
             #[cfg(target_os = "macos")]
             panel::close_resources,

@@ -102,6 +102,8 @@
     "allow-resume-past-session",
     "allow-resources",
     "allow-resource-apps",
-    "allow-resource-device"
+    "allow-resource-device",
+    "allow-read-connection",
+    "allow-set-connection-checks"
   ]
 }

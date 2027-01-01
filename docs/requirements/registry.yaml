@@ -2,7 +2,7 @@ requirements:
   - id: REQ-001
     title: Chạy được hoàn toàn offline
     decision: agreed
-    source: "Người dùng: ưu tiên chạy hoàn toàn offline. Người dùng ngày 2026-12-26 cho phép Desk kiểm tra bản mới, bật sẵn, tắt được; ngày 2026-12-29 cho phép Desk tự đọc PR và CI theo ADR-0027, bật sẵn, tắt được"
+    source: "Người dùng: ưu tiên chạy hoàn toàn offline. Người dùng ngày 2026-12-26 cho phép Desk kiểm tra bản mới, bật sẵn, tắt được; ngày 2026-12-29 cho phép Desk tự đọc PR và CI theo ADR-0027, bật sẵn, tắt được; ngày 2027-01-01 cho phép đo kết nối theo ADR-0032, mặc định tắt"
     milestone: M2
     delivery: partial
     acceptance:
@@ -439,7 +439,7 @@ requirements:
       - Mạng có tổng lên và xuống, giao diện, trạng thái, địa chỉ MAC và IP nội bộ, đều đọc tại máy
       - Mặc định không gọi mạng để đo; kết nối internet và độ trễ chỉ đo khi người dùng bật công tắc, không lấy IP công khai
       - Đo chi phí trên macOS
-    evidence: [src/monitor.rs, src/app_usage.rs, src/device.rs, desk/src/monitor.rs, desk/src/menu_bar.rs, desk/src/panel.rs, ui/src/screens/ResourceStrip.tsx, ui/src/screens/resourceScreens.test.ts, ui/src/kit/live.test.ts]
+    evidence: [src/monitor.rs, src/app_usage.rs, src/device.rs, src/connection.rs, desk/src/monitor.rs, desk/src/menu_bar.rs, desk/src/panel.rs, ui/src/screens/ResourceStrip.tsx, ui/src/screens/resourceScreens.test.ts, ui/src/kit/live.test.ts]
 
   - id: REQ-035
     title: Hộp tin báo agent chờ, xong hoặc lỗi

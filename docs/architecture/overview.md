@@ -11,7 +11,7 @@ Tệp này mô tả FLOW hiện gồm những phần nào và các phần ghép 
               context_source
               commit_draft · past_sessions · agent_usage · running_model
 1 Nguồn       git · git_index · git_write · git_ignore · git_conflicts · git_branches · git_history · check_log · pull_requests · exposed_secrets · changed_paths · branch_trail
-              workspace · harness · runtime · machine · monitor · app_usage · device · transcripts · agent_protocol
+              workspace · harness · runtime · machine · monitor · app_usage · device · connection · transcripts · agent_protocol
 0 Nền         error · process · text
 ```
 
@@ -59,6 +59,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `git_branches`, `process` |
 | `harness` | 1 nguồn | Luật, plan, ghi nhớ từ FLOW Harness (tuỳ chọn) | `process`, `workspace` |
 | `app_usage` | 1 nguồn | CPU, RAM, ổ đĩa, mạng gộp theo ứng dụng trên macOS | `monitor`, `process` |
+| `connection` | 1 nguồn | Đo internet khi người dùng bật, theo ADR-0032 | `process` |
 | `device` | 1 nguồn | Nhiệt độ, ổ trong máy và kết nối mạng trên macOS | `app_usage`, `process` |
 | `monitor` | 1 nguồn | Bộ đếm tài nguyên động của macOS | `machine`, `process` |
 | `machine` | 1 nguồn | Chip, RAM, swap, runtime đã cài | `process` |

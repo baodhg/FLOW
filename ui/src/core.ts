@@ -736,6 +736,15 @@ export interface ResourceDevice {
   link: { interface: string; port: string | null; is_active: boolean | null; hardware_address: string | null; addresses: string[]; received: number | null; sent: number | null } | null;
 }
 
+export interface Connection {
+  enabled: boolean;
+  target: string;
+  checks: { age_seconds: number; latency_ms: number | null }[];
+  latency_ms: number | null;
+  jitter_ms: number | null;
+  problem: string | null;
+}
+
 export interface AppUsage {
   name: string;
   processes: number;
@@ -874,6 +883,8 @@ interface Commands extends McpCommands, UsageCommands {
   resources: { input: { span: Span }; output: Resources };
   resource_apps: { input: { metric: Metric }; output: AppList };
   resource_device: { input: { metric: Metric }; output: ResourceDevice };
+  read_connection: { input: undefined; output: Connection };
+  set_connection_checks: { input: { enabled: boolean }; output: Connection };
   fit_resources: { input: { height: number }; output: null };
   close_resources: { input: undefined; output: null };
   list_past_sessions: { input: { query: string; reload: boolean }; output: Success<PastSessionList> };
@@ -962,6 +973,8 @@ export const readVersion = (worktree: string, path: string, version: FileVersion
 export const readResources = (span: Span) => call("resources", { span });
 export const readResourceApps = (metric: Metric) => call("resource_apps", { metric });
 export const readResourceDevice = (metric: Metric) => call("resource_device", { metric });
+export const readConnection = () => call("read_connection");
+export const setConnectionChecks = (enabled: boolean) => call("set_connection_checks", { enabled });
 export const fitResources = (height: number) => call("fit_resources", { height });
 export const closeResources = () => call("close_resources");
 
