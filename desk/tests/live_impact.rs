@@ -1,5 +1,5 @@
 use flow_desk::impact::{Failure, Scope, Target};
-use flow_desk::live_impact::LiveImpact;
+use flow_desk::live_impact::{EditEvent, FilePatch, LiveImpact, Phase};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -130,6 +130,67 @@ fn sai_phiên_lượt_hoặc_đích_không_được_đọc_tệp() {
         assert_eq!(
             setup().receive(event.to_string().as_bytes(), |_, _| panic!()),
             Err(error)
+        );
+    }
+}
+
+#[test]
+fn mốc_lặp_sai_lượt_hoặc_lô_không_hợp_lệ_thì_nêu_đúng_lỗi_và_không_đọc_tệp() {
+    const SAME: &str = "/repo/settings.txt";
+    const OTHER: &str = "/second/settings.txt";
+    let turn = |turn, phase| EditEvent::Turn {
+        thread: "a",
+        turn,
+        phase,
+    };
+    let edit = |item, paths: &[&'static str]| EditEvent::Files {
+        thread: "a",
+        turn: "t",
+        item,
+        phase: Phase::Start,
+        files: paths
+            .iter()
+            .map(|&path| FilePatch { path, diff: ONE })
+            .collect(),
+    };
+    let cases: [(Vec<EditEvent>, Failure); 9] = [
+        (vec![turn("t", Phase::Start)], Failure::Duplicate),
+        (vec![turn("next", Phase::Start)], Failure::Duplicate),
+        (
+            vec![turn("t", Phase::Finish), turn("t", Phase::Start)],
+            Failure::Duplicate,
+        ),
+        (vec![turn("next", Phase::Finish)], Failure::Identity),
+        (
+            vec![edit("op", &[SAME]), edit("op", &[SAME])],
+            Failure::Incomplete,
+        ),
+        (
+            vec![edit("op", &[SAME]), edit("op2", &[SAME])],
+            Failure::Unverified,
+        ),
+        (vec![edit("op", &[SAME, SAME])], Failure::Duplicate),
+        (vec![edit("op", &[])], Failure::Incomplete),
+        (vec![edit("op", &[SAME, OTHER])], Failure::Identity),
+    ];
+    for (at, (mut events, error)) in cases.into_iter().enumerate() {
+        let mut stream = setup();
+        stream
+            .bind(1, "a", 8, Path::new("/second"), &[(PATH, BASE)])
+            .unwrap();
+        let last = events.pop().unwrap();
+        for event in events {
+            assert_eq!(stream.receive_event(event, |_, _| panic!()), Ok(0), "{at}");
+        }
+        assert_eq!(
+            stream.receive_event(last, |_, _| panic!()),
+            Err(error),
+            "{at}"
+        );
+        assert_eq!(
+            stream.receive_event(turn("later", Phase::Start), |_, _| panic!()),
+            Err(Failure::Unverified),
+            "{at}"
         );
     }
 }
