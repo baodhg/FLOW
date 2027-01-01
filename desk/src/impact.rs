@@ -2,6 +2,7 @@ pub use crate::edit_event::Failure;
 use crate::edit_event::{Action, MAX_BYTES, MAX_EVENTS};
 pub use crate::impact_patch::Edit;
 use crate::impact_patch::{between, verify};
+use flow_local::landed_commits::LandedFile;
 use flow_local::workspace::{edit_skip_reason, is_config_path, secret_lines};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -477,11 +478,17 @@ impl Journal {
             let Ok(there) = source.journal.placed(target, source.text) else {
                 continue;
             };
-            let owners = there.lines.iter().map(|line| line.owner);
+            let lines = there.lines.iter().enumerate();
+            let owners =
+                lines.map(|(index, line)| line.owner.filter(|_| source.brought_line(index)));
             let owners: Vec<_> = owners.collect();
+            let removals = there.removed.iter().zip(there.base.lines());
+            let removals =
+                removals.map(|(owner, line)| owner.filter(|_| source.brought_removal(line)));
+            let removals: Vec<_> = removals.collect();
             for (rows, owners, before, after) in [
                 (&mut added, &owners, source.text, current),
-                (&mut removed, &there.removed, &*there.base, &*now.base),
+                (&mut removed, &removals, &*there.base, &*now.base),
             ] {
                 for (from, to) in kept_lines(before, after) {
                     let author = owners[from].map(|id| source.journal.author(id));
@@ -694,6 +701,18 @@ type BaseAuthors = (Arc<str>, BTreeSet<u64>);
 pub(crate) struct Merged<'a> {
     pub journal: &'a Journal,
     pub text: &'a str,
+    pub only: Option<&'a LandedFile>,
+}
+
+impl Merged<'_> {
+    fn brought_line(&self, index: usize) -> bool {
+        self.only
+            .is_none_or(|file| file.added.contains(&(index + 1)))
+    }
+
+    fn brought_removal(&self, line: &str) -> bool {
+        self.only.is_none_or(|file| file.removed.contains(line))
+    }
 }
 
 fn kept_lines(before: &str, after: &str) -> Vec<(usize, usize)> {

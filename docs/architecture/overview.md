@@ -10,7 +10,7 @@ Tệp này mô tả FLOW hiện gồm những phần nào và các phần ghép 
 2 Khả năng    handoff_store · handoff · ask · retrieval · rewrite · exact_search · search · declarations · vietnamese · definitions · context · bench · page
               context_source
               commit_draft · past_sessions · agent_usage · running_model
-1 Nguồn       git · git_index · git_write · git_ignore · git_conflicts · git_branches · git_history · check_log · pull_requests · exposed_secrets · changed_paths · branch_trail
+1 Nguồn       git · git_index · git_write · git_ignore · git_conflicts · git_branches · git_history · landed_commits · check_log · pull_requests · exposed_secrets · changed_paths · branch_trail
               workspace · harness · runtime · machine · monitor · app_usage · device · connection · transcripts · agent_protocol
 0 Nền         error · process · text
 ```
@@ -54,6 +54,7 @@ Một module chỉ được dùng tầng thấp hơn hoặc cùng tầng, và kh
 | `git_branches` | 1 nguồn | Liệt kê nhánh, stash, remote; đổi nhánh, merge, rebase, cherry-pick, revert, stash, fetch, pull, push; chỉ Desk dùng | `error`, `git`, `git_history`, `git_write` |
 | `check_log` | 1 nguồn | Dựng log của job CI thành từng dòng: bỏ mã điều khiển, che bí mật, đếm phần không hiện | `workspace` |
 | `pull_requests` | 1 nguồn | Đọc, tạo và merge PR trên GitHub qua `gh` của người dùng; chỉ tự chạy phần đọc của nhánh đang xem theo ADR-0027, chỉ Desk dùng | `check_log`, `error`, `git`, `git_branches`, `git_write`, `process` |
+| `landed_commits` | 1 nguồn | Tìm commit squash hoặc cherry-pick mang đúng bản vá của một nhánh, kèm dòng nó thêm và bỏ; chỉ đọc, chỉ Desk dùng | `error`, `git` |
 | `git_history` | 1 nguồn | Đọc lịch sử commit của cây hoặc một tệp và diff từng commit, blame, đọc một bản của tệp ở đĩa, index, nhánh hoặc commit; chỉ đọc, chỉ Desk dùng | `error`, `git`, `process`, `workspace` |
 | `changed_paths` | 1 nguồn | Liệt kê tên tệp đã đổi kèm giờ sửa, từ `git status` và từ khoảng commit | `error`, `git`, `process` |
 | `branch_trail` | 1 nguồn | Chụp điểm xuất phát, theo dõi reflog và trạng thái nhánh, tạo diff có nhãn | `changed_paths`, `error`, `git`, `git_branches`, `process` |
@@ -411,6 +412,8 @@ Có thể gõ `:track src/lib.rs` để lấy mốc sớm trước khi yêu cầ
 ### Nhật ký chung cho nhiều phiên
 
 Hai cầu nối do cùng một Desk mở trong một thư mục thực dùng chung chuỗi phiên bản. Ví dụ, hai phiên lần lượt sửa hai dòng khác nhau trong `settings.txt`. Gõ `:diff settings.txt` ở mỗi phiên để xem các dòng hiện còn hiệu lực và lịch sử riêng. Nếu phiên sau sửa đè dòng của phiên trước, dòng đó rời danh sách hiện tại của phiên trước nhưng vẫn có trong lịch sử. Không khẳng định tác giả trong khi có thao tác đang ghi vào đích.
+
+Nhánh đã vào nhánh nhận qua squash hoặc cherry-pick không để lại commit chung. `landed_commits` đọc tối đa 200 commit gần nhất của nhánh nhận kể từ điểm rẽ và 50 commit gần nhất của nhánh nguồn. Một commit được coi là cherry-pick khi cùng tác giả, cùng giờ viết và cùng bản vá với một commit của nhánh. Nó được coi là squash khi không cũ hơn commit cuối của đoạn nhánh, có tên hoặc email của một tác giả trên đoạn đó và có bản vá giống hệt cả đoạn. So bản vá gồm cả dòng ngữ cảnh và khoảng trắng, chỉ bỏ số dòng và mã blob của tệp văn bản. Chỉ dòng mà commit đó thêm hoặc bỏ mới được gán; phần còn lại để là chưa rõ tác giả.
 
 Mốc "từ lúc bắt đầu" tính theo nhánh đang đứng: nhánh có sẵn dùng commit của chính nó lúc phiên bắt đầu, nhánh tạo sau dùng merge-base với điểm xuất phát. Vì vậy commit cũ của một nhánh và tệp Git thay khi đổi nhánh không bị tính cho agent. Phần gán theo giờ sửa cũng nhớ riêng theo nhánh, nên quay lại nhánh cũ không đổi phiên đã nhận tệp.
 

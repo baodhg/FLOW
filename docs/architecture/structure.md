@@ -43,6 +43,7 @@ FLOW/
 | `desk/src/live_impact/` | Chuẩn hóa thao tác sửa tệp trong bộ nhớ | Giao diện, cài hook và đọc lịch sử | `snake_case.rs` |
 | `desk/src/session_host/` | Cách mở tiến trình giữ phiên trên từng hệ điều hành | Nội dung terminal và dòng sửa | `snake_case.rs` |
 | `desk/src/session_impact/` | Kênh Unix và kiểm thử nhật ký phiên | Giao diện và lệnh Git | `snake_case.rs` |
+| `desk/src/session_impact/claude/tests/` | Kiểm thử tác giả từng dòng trên repo Git thật | Mã chạy thật | `snake_case.rs` |
 | `desk/src/agents/` | Cấu hình, danh mục và vòng đời phiên agent của Desk | Lệnh IPC và cú pháp CLI | `snake_case.rs` |
 | `desk/src/agents/launch_queue/` | Số đo và thống kê hàng chờ khởi động agent | Lệnh IPC và ghi nhật ký | `snake_case.rs` |
 | `desk/src/agents/supervisor/` | Trạng thái tiến trình và hoạt động của phiên agent | Cấu hình và cờ riêng của CLI | `snake_case.rs` |
@@ -163,6 +164,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `src/pull_requests.rs` | Đọc, tạo và merge PR, lấy log của job CI qua `gh api` |
 | `src/git_conflicts.rs` | Đọc khối xung đột, tên và commit hai bên, ghi kết quả và mở lại xung đột |
 | `src/git_history.rs` | Lịch sử commit, diff từng commit, blame và nội dung một bản của tệp, chỉ đọc |
+| `src/landed_commits.rs` | Tìm commit squash hoặc cherry-pick có bản vá giống hệt của một nhánh, chỉ đọc |
 | `src/changed_paths.rs` | Đọc tên, trạng thái và giờ sửa của tệp chưa commit và tệp đã commit từ một điểm |
 | `src/branch_trail.rs` | Chụp điểm xuất phát, đọc lịch sử nhánh, poll worktree và tạo diff có nhãn |
 | `src/process.rs` | Chạy chương trình khác có giới hạn thời gian và đầu ra |
@@ -213,6 +215,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `tests/pull_requests.rs` | Nội dung gửi cho `gh`, điều kiện tạo PR, khoá merge theo commit và lỗi GitHub trả về |
 | `tests/git_conflicts.rs` | Tên hai bên khi merge và rebase, ghi từng khối, bên xoá tệp, che bí mật và hoàn tác |
 | `tests/git_history.rs` | Lịch sử theo nhánh và theo tệp, diff commit merge, bỏ qua khoảng trắng, đọc đúng bản của tệp và che bí mật, blame qua đổi tên |
+| `tests/landed_commits.rs` | Squash, cherry-pick, bản vá đã sửa, trùng ngẫu nhiên và nhánh đã xoá trên repo thật trên đĩa |
 | `tests/handoff.rs` | Kiểm tra chuyển nhiệm vụ, xác nhận trên PTY và từ chối qua pipe |
 | `tests/cli.rs` | Binary thật, gồm phản hồi, lỗi, phân trang, log và viết lại truy vấn với máy chủ giả |
 | `tests/mcp.rs` | Giao thức stdio, quyền và giới hạn công cụ MCP |
@@ -306,6 +309,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `desk/src/session_impact/baseline.rs` | Xác định nội dung trước khi Codex sửa, kể cả khi tệp đã được ghi xong |
 | `desk/src/session_impact/channel.rs` | Kênh Unix giữa tiến trình giữ phiên và cầu nối, xác thực PID hai chiều |
 | `desk/src/session_impact/claude.rs` | Kênh Unix theo PTY Claude, kiểm tra phiên và ghép cặp thao tác sửa tệp |
+| `desk/src/session_impact/claude/tests/landed.rs` | Thử giữ tác giả từng dòng qua squash và cherry-pick |
 | `desk/src/session_impact/service.rs` | Yêu cầu và câu trả lời về dòng sửa giữa Desk và tiến trình giữ phiên, vòng đời việc ghi của từng phiên |
 | `desk/src/session_impact/tests.rs` | Thử hai phiên, thay cây, ngắt kết nối và xác thực tiến trình |
 | `desk/src/impact_patch.rs` | Kiểm từng khối thay đổi, phần ngữ cảnh và phần nằm ngoài patch |
