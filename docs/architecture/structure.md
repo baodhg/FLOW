@@ -401,6 +401,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/agentUsage.test.ts` | Test tổng các cột, so với khoảng trước, phần gộp và hạn mức cũ |
 | `ui/src/ask.ts` | Khoá lịch sử theo thư mục và worktree, trạng thái một câu hỏi, tên bước, lý do loại ý và trần đã chạm |
 | `ui/src/ask.test.ts` | Test bước, thời gian từng bước, dừng và sự kiện tới muộn |
+| `ui/src/projectStatus.ts` | Câu chữ cho quyền MCP và trạng thái FLOW Harness của repo đang mở |
+| `ui/src/projectStatus.test.ts` | Test từng mức quyền, không đọc được quyền và năm trạng thái Harness |
 | `ui/src/modelState.ts` | Chữ, dấu và nhịp hỏi lại của trạng thái model |
 | `ui/src/modelState.test.ts` | Test bốn trạng thái, lúc chưa hỏi xong và nhịp hỏi lại |
 | `ui/src/pastSessions.ts` | Ghép phiên đang mở theo họ CLI và mã, nhóm phiên cũ theo ngày, lý do không tiếp tục được, tô chỗ khớp, ghép trang |
@@ -616,6 +618,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/ResourceDetails.tsx` | Nội dung từng chỉ số, dùng chung cho hai bảng |
 | `ui/src/screens/ResourceStrip.tsx` | Dải đo ở thanh trạng thái và thẻ của từng chỉ số |
 | `ui/src/screens/resourceScreens.test.ts` | Test dải đo và chi tiết chỉ số |
+| `ui/src/screens/useProjectStatus.ts` | Hỏi lại quyền MCP và trạng thái Harness của thư mục đang mở |
 | `ui/src/screens/useResources.ts` | Hỏi lại số đo, danh sách ứng dụng và trạng thái model theo nhịp |
 | `ui/src/screens/resource-panel.css` | Kiểu của bảng tài nguyên và dải đo |
 | `ui/src/screens/RenderBoundary.tsx` | Khoanh lỗi dựng màn vào đúng panel, tab, hộp thoại hoặc cửa sổ và hiện nguyên nhân đã che secret |
@@ -626,6 +629,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/src/screens/FailureNotice.tsx` | Lỗi của lõi kèm lời giải thích |
 | `ui/src/screens/SettingsPage.tsx` | Màn Cài đặt |
 | `ui/src/screens/settingsCatalog.ts` | Danh sách module và mục cài đặt |
+| `ui/src/screens/settingsCatalog.test.ts` | Test mọi mục có nơi dùng, giá trị lưu ngoài khoảng bị từ chối và khoảng khớp với lõi |
 | `ui/src/screens/settingsLanguage.test.ts` | Test mục Ngôn ngữ: mặc định, cách lưu, tìm bằng hai thứ tiếng |
 | `ui/src/screens/settings.css` | Kiểu của Cài đặt |
 | `ui/src/screens/McpSettings.tsx` | Mục MCP trong Cài đặt, quyền chỉ đọc của FLOW MCP, sao chép lệnh CLI, danh sách và chi tiết server |

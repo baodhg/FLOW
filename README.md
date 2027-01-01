@@ -47,8 +47,6 @@ Desk is usable today and still in progress. This is what works now:
 | Token usage | See token counts from the local logs of supported agents, after you turn each source on |
 | Update check | Get a notice when a new version is out. FLOW never downloads or installs it for you |
 
-The Sharing and Harness items in Desk's status bar still show sample data and are labelled that way.
-
 ### Local AI
 
 `flow-local ask` answers questions about your code with a model that runs on your own machine. FLOW sends your question and code only to a loopback address, never to a cloud service.

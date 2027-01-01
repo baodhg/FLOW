@@ -84,6 +84,7 @@ import type { ChangeView, GitGoal } from "./GitDialog";
 import { ReviewFilesPanel } from "./ReviewFilesPanel";
 import { SearchPanel } from "./SearchPanel";
 import { RenderBoundary } from "./RenderBoundary";
+import type { AskLimits } from "./settingsCatalog";
 import { RIGHT_PANELS, RightIcons } from "./SideBars";
 import type { RightPanel } from "./SideBars";
 import { TabGroups } from "./TabGroups";
@@ -150,10 +151,11 @@ interface WorkspaceProps {
   onModelSettings: () => void;
   modelServer: string;
   usesHarness: boolean;
+  askLimits: AskLimits | { problem: string };
   onRead: (meta: Meta) => void;
 }
 
-export function Workspace({ store, folder, failure, agents, theme, codeSize, searchToggles, isShown, commands, onCommand, onShow, onOpenFolder, onAgentSettings, onModelSettings, modelServer, usesHarness, onRead }: WorkspaceProps) {
+export function Workspace({ store, folder, failure, agents, theme, codeSize, searchToggles, isShown, commands, onCommand, onShow, onOpenFolder, onAgentSettings, onModelSettings, modelServer, usesHarness, askLimits, onRead }: WorkspaceProps) {
   const root = folder?.path;
   const [saved, setSaved] = useInterface(store, "workspaces", {}, isRecord);
   const isNarrow = useNarrow();
@@ -301,7 +303,7 @@ export function Workspace({ store, folder, failure, agents, theme, codeSize, sea
   });
   const showComments = useStable(() => showRight("comments"));
   const [askTurn, setAskTurn] = useState(0);
-  const asking = useAsk(root, place, modelServer, usesHarness);
+  const asking = useAsk(root, place, modelServer, usesHarness, askLimits);
   const search = useCodeSearch(root, list, searchToggles, onRead, openHit);
   const attach = (worktree: string, label: string, first: number, lines: string[], from?: Partial<Pick<ContextAttachment, "file" | "isWhole">>) => {
     const source = choices.find(({ id }) => id === worktree)?.path ?? (worktree === ROOT ? root : undefined);

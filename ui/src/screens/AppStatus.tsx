@@ -1,21 +1,18 @@
 import { Button, FileIcon, LockIcon, RulesIcon, SettingsIcon, ShareIcon, StatusBar, StatusFacts } from "../kit";
 import type { StatusSegment } from "../kit";
-import type { Meta, OpenedFolder } from "../core";
+import { failureReason } from "../core";
+import type { Failure, Meta, OpenedFolder } from "../core";
 import { count } from "../format";
 import { modelStatus } from "../modelState";
-import { LEVELS, SHARED_DATA, isLevel, sharingKey, valueOf } from "./settingsCatalog";
+import { accessText, harnessText } from "../projectStatus";
+import { valueOf } from "./settingsCatalog";
 import type { ModuleId, Overrides } from "./settingsCatalog";
 import { ModelMark } from "./ModelMark";
 import { ResourceStrip } from "./ResourceStrip";
 import { SKIP_LABELS } from "./skipLabels";
+import { useHarnessStatus, useMcpAccess } from "./useProjectStatus";
 import { useModelState } from "./useResources";
 import { currentLocale, t } from "../language";
-
-const SAMPLE_HARNESS = "1.7.1";
-
-function Sample() {
-  return <p>{t("sampleDataNotConnectedToThe")}</p>;
-}
 
 interface AppStatusProps {
   folder: OpenedFolder | undefined;
@@ -24,13 +21,16 @@ interface AppStatusProps {
   onSettings: (module: ModuleId) => void;
 }
 
+const waitingText = (folder: OpenedFolder | undefined, failure?: Failure) => (failure ? t("unreadable") : folder ? t("readingHistoryDialog") : t("noFolderChosen"));
+
 export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatusProps) {
   const endpoint = valueOf(overrides, "model.endpoint") as string;
   const model = modelStatus(useModelState(endpoint));
-  const stored = folder && overrides[sharingKey(folder.path)];
-  const rank = isLevel(stored) ? LEVELS.findIndex((level) => level.value === stored) : 0;
-  const level = LEVELS[rank]!;
   const usesHarness = valueOf(overrides, "harness.enabled") as boolean;
+  const access = useMcpAccess(folder?.path);
+  const sharing = access.data && accessText(access.data);
+  const harness = useHarnessStatus(folder?.path, usesHarness);
+  const rules = harness.data && harnessText(harness.data);
   const scanned = lastRead?.workspace;
   const skipped = Object.entries(scanned?.skipped ?? {});
   const skippedTotal = skipped.reduce((sum, [, amount]) => sum + amount, 0);
@@ -81,15 +81,15 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
     },
     {
       id: "sharing",
-      icon: rank === 0 ? <LockIcon /> : <ShareIcon />,
-      label: t("sharing"),
-      value: t("levelSample", { level: level.label }),
+      icon: !sharing || sharing.level === "none" ? <LockIcon /> : <ShareIcon />,
+      label: "MCP",
+      value: sharing?.value ?? waitingText(folder, access.failure),
       details: (
         <>
-          <h3>{rank === 0 ? t("thisRepoIsNotSharedWith") : t("otherAgentsCanReadThisRepo", { level: level.label })}</h3>
-          <p>{rank === 0 ? t("onlyFlowOnThisMachineReads") : t("sharedItems", { items: SHARED_DATA.filter((item) => item.from <= rank).map((item) => item.label.toLowerCase()).join(", ") })}</p>
-          <Sample />
-          {link("sharing", t("changeSharingLevel"))}
+          <h3>{sharing?.title ?? (access.failure ? t("cannotReadMcpPermissions") : waitingText(folder))}</h3>
+          <p>{sharing?.detail ?? (access.failure && failureReason(access.failure))}</p>
+          {sharing && <StatusFacts rows={sharing.rows} />}
+          {link("mcp", t("mcpSettings"))}
         </>
       ),
     },
@@ -99,13 +99,13 @@ export function AppStatus({ folder, lastRead, overrides, onSettings }: AppStatus
       id: "harness",
       icon: <RulesIcon />,
       label: "Harness",
-      value: usesHarness ? t("versionSample", { version: SAMPLE_HARNESS }) : t("off"),
+      value: usesHarness ? rules?.value ?? waitingText(folder, harness.failure) : t("off"),
       align: "end",
       details: (
         <>
-          <h3>{usesHarness ? t("usingProjectRules") : t("off")}</h3>
-          <Sample />
-          <p>{usesHarness ? t("rulesAndMemoryAreAddedTo") : t("flowStillWorksOnlyWithoutProject")}</p>
+          <h3>{usesHarness ? rules?.title ?? (harness.failure ? t("harnessFailed") : waitingText(folder)) : t("off")}</h3>
+          {usesHarness && <p>{rules?.detail ?? (harness.failure && failureReason(harness.failure))}</p>}
+          <p>{usesHarness && harness.data?.state === "ready" ? t("rulesAndMemoryAreAddedTo") : t("flowStillWorksOnlyWithoutProject")}</p>
           {link("harness", t("harnessSettings"))}
         </>
       ),

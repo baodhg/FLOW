@@ -32,7 +32,6 @@ import {
   ServerIcon,
   SettingRow,
   SettingsIcon,
-  ShareIcon,
   SidebarIcon,
   Stepper,
   StillIcon,
@@ -53,8 +52,8 @@ import {
 import { PERMISSIONS } from "../agentArguments";
 import { pathProblem } from "../agentText";
 import { count } from "../format";
-import { LEVELS, MODULES, SAFEGUARDS, SETTINGS, SHARED_DATA, SHORTCUTS, isLevel, isUsable, matchesWords, sharingKey, valueOf, withValue } from "./settingsCatalog";
-import type { Level, Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
+import { MODULES, SAFEGUARDS, SETTINGS, SHORTCUTS, askLimits, isAskLimit, isUsable, matchesWords, valueOf, withValue } from "./settingsCatalog";
+import type { Module, ModuleId, Overrides, Setting, SettingId, SettingValue } from "./settingsCatalog";
 import { AgentRow, AllAgentsPermission } from "./AgentSettings";
 import { AgentHookSettings } from "./AgentHookSettings";
 import { inboxWords, InboxSettings } from "./InboxSettings";
@@ -79,7 +78,6 @@ export const MODULE_ICONS: Record<ModuleId, ReactNode> = {
   agent: <AgentIcon />,
   worktree: <WorktreeIcon />,
   mcp: <ServerIcon />,
-  sharing: <ShareIcon />,
   safety: <LockIcon />,
   data: <FileIcon />,
 };
@@ -106,11 +104,9 @@ const OPTION_ICONS: Partial<Record<SettingId, Record<string, ReactNode>>> = {
   "appearance.motion": { system: <MonitorIcon />, reduce: <StillIcon /> },
 };
 
-const LEVEL_ICONS: Record<Level, ReactNode> = { local_only: <LockIcon />, standard: <ShareIcon />, extended: <LayersIcon /> };
 const SHORTCUT_ICONS = [<SearchIcon />, <SettingsIcon />, <SidebarIcon />, <ChevronDownIcon />, <span className="st-flip"><ChevronDownIcon /></span>, <WidthIcon />];
 const SAFEGUARD_ICONS = [<ServerIcon />, <FileLockIcon />, <EyeOffIcon />, <UnlinkIcon />];
 
-const levelLabel = (level: Level) => LEVELS.find((item) => item.value === level)!.label;
 
 function initialLabel(setting: Setting): string {
   if (setting.kind === "toggle") return setting.initial ? t("on") : t("offSettingsPage");
@@ -152,67 +148,12 @@ function SettingControl({ id, overrides, onChange }: { id: SettingId; overrides:
   );
 }
 
-function SharingRow({ repo, overrides, onChange }: { repo: string; overrides: Overrides; onChange: (id: string, value: SettingValue) => void }) {
-  const id = sharingKey(repo);
-  const stored = overrides[id];
-  const level: Level = isLevel(stored) ? stored : "local_only";
-  const [wanted, setWanted] = useState<Level | null>(null);
-  const rank = (item: Level) => LEVELS.findIndex((entry) => entry.value === item);
-  const choose = (next: Level) => {
-    if (rank(next) > rank(level)) return setWanted(next);
-    setWanted(null);
-    onChange(id, next);
-  };
-  const limit = wanted ? rank(wanted) : 0;
-  return (
-    <>
-      <SettingRow icon={<FolderIcon />} label={repo.slice(repo.lastIndexOf("/") + 1)} detail={repo}>
-        <SegmentedControl label={t("sharingLevelOfRepo", { repo })} options={LEVELS.map((item) => ({ ...item, icon: LEVEL_ICONS[item.value] }))} value={wanted ?? level} onChange={choose} />
-      </SettingRow>
-      {wanted && (
-        <div className="st-consent" role="group" aria-label={t("confirmLevelLevel", { level: levelLabel(wanted) })}>
-          <b>{t("letOtherAgentsReadThisRepo", { level: levelLabel(wanted) })}</b>
-          <dl>
-            <div>
-              <dt>{t("shared")}</dt>
-              {SHARED_DATA.filter((item) => item.from <= limit).map((item) => (
-                <dd key={item.label}>{item.label}</dd>
-              ))}
-            </div>
-            <div>
-              <dt>{t("keptPrivate")}</dt>
-              {SHARED_DATA.filter((item) => item.from > limit).map((item) => (
-                <dd key={item.label}>{item.label}</dd>
-              ))}
-            </div>
-          </dl>
-          <p>{t("theAgentMaySendThisTo")}</p>
-          <div className="st-actions">
-            <Button
-              icon={<CheckIcon />}
-              variant="primary"
-              onClick={() => {
-                onChange(id, wanted);
-                setWanted(null);
-              }}
-            >
-              {t("allow")}
-            </Button>
-            <Button icon={<LockIcon />} onClick={() => setWanted(null)}>
-              {t("keepLevelLevel", { level: levelLabel(level) })}
-            </Button>
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
 function DataPanel({ overrides, onReplace }: { overrides: Overrides; onReplace: (next: Overrides) => void }) {
   const [previous, setPrevious] = useState<Overrides | null>(null);
   const [copy, setCopy] = useState<"done" | "failed" | null>(null);
   const names = Object.keys(overrides).sort();
-  const unusable = names.filter((name) => !isUsable(name, overrides[name]));
+  const unusable = names.filter((name) => !isUsable(name, overrides[name]) && !isAskLimit(name));
+  const limits = askLimits(overrides);
   const text = JSON.stringify(Object.fromEntries(names.map((name) => [name, overrides[name]])), null, 2);
   const save = () =>
     navigator.clipboard.writeText(text).then(
@@ -227,6 +168,7 @@ function DataPanel({ overrides, onReplace }: { overrides: Overrides; onReplace: 
           {t("unusableValuesSoFlowUsesThe")} <code>{unusable.join(", ")}</code>{t("theOldValuesAreKept")}
         </p>
       )}
+      {"problem" in limits && <p className="fl-setting-error" role="alert">{limits.problem}</p>}
       <div className="st-actions">
         {names.length > 0 && (
           <>
@@ -373,8 +315,6 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
         ),
       }));
     }
-    if (item.id === "sharing" && repos.length === 0) return [{ key: "none", text: [item.title], node: <p className="st-note st-none">{t("openAFolderToSetIts")}</p> }];
-    if (item.id === "sharing") return repos.map((repo) => ({ key: repo, text: [repo], node: <SharingRow repo={repo} overrides={overrides} onChange={change} /> }));
     if (item.id === "safety") {
       return SAFEGUARDS.map((entry, index) => ({
         key: entry.label,
@@ -451,7 +391,7 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
     return { item, rows: rows.filter((_, index) => matchesWords(query, ...known.flatMap(({ title, rows: texts }) => [title, ...texts[index]!]))) };
   }).filter((entry) => entry.rows.length > 0);
 
-  const changedIn = (item: Module) => (item.id === "sharing" ? repos.filter((repo) => isUsable(sharingKey(repo), overrides[sharingKey(repo)])).length : item.settings.filter((id) => valueOf(overrides, id) !== SETTINGS[id].initial).length);
+  const changedIn = (item: Module) => item.settings.filter((id) => valueOf(overrides, id) !== SETTINGS[id].initial).length;
   const groups = [...new Set(MODULES.map((item) => item.group))];
 
   return (
@@ -499,7 +439,6 @@ export function SettingsPage({ updates, module, onModule, overrides, onOverrides
         ))}
       </nav>
       <div className="fl-card st-panel" ref={panel}>
-        {(isSearching || module !== "mcp") && <p className="st-note st-sample">{t("contextAndMcpSharingStillUse")}</p>}
         {isSearching && shown.length === 0 && <p className="st-note st-none">{t("noSettingsMatchQuery", { query: query.trim() })}</p>}
         {shown.map(({ item, rows }) => (
           <section key={item.id} className="st-section" aria-labelledby={`st-${item.id}`}>

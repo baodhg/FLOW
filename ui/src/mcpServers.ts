@@ -66,6 +66,7 @@ export interface FlowAccess {
   level: "none" | "local" | "standard" | "extended" | "unreadable";
   worktrees: "inactive" | "confirm" | "enabled" | "unknown";
   harness?: string;
+  problem?: string;
 }
 
 export const flowLevels = { get none() { return t("notGranted"); }, local: "Local Only", get standard() { return t("standard"); }, get extended() { return t("extended"); }, get unreadable() { return t("unreadable"); } };
@@ -78,6 +79,11 @@ export function flowCommand({ root, level, worktrees, harness }: FlowAccess) {
   const grant = level === "extended" ? "extended" : "standard";
   const program = harness ? " --harness " + quote(harness) : "";
   return "flow-local mcp-access " + grant + " --repo " + quote(root) + " --desk-worktrees" + program;
+}
+
+export interface McpAccess {
+  access: FlowAccess[];
+  unread_repos: { path: string; reason: string }[];
 }
 
 export interface McpList {
@@ -107,6 +113,7 @@ export interface McpMove {
 export type McpChange = { kind: "agent"; agent: string; enabled: boolean } | { kind: "repo"; repo: string; enabled: boolean } | { kind: "new_repos"; enabled: boolean };
 
 export interface McpCommands {
+  read_mcp_access: { input: undefined; output: McpAccess };
   list_mcp_servers: { input: undefined; output: McpList };
   read_mcp_paste: { input: { text: string }; output: McpPaste };
   add_mcp_servers: { input: { text: string; names: string[] }; output: McpList };

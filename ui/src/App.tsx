@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { chooseFolder, currentFolder, readInterface, saveInterface, toFailure } from "./core";
 import type { Failure, Meta, OpenedFolder } from "./core";
 import { InterfaceStore } from "./interfaceStore";
-import { Button, CodeSearchIcon, FolderIcon, PageHeader, RefreshIcon, StatusIcon, Tag, ThemeIcon, TooltipLayer } from "./kit";
+import { Button, CodeSearchIcon, FolderIcon, PageHeader, RefreshIcon, StatusIcon, ThemeIcon, TooltipLayer } from "./kit";
 import type { Command } from "./kit";
 import { AgentUsage } from "./screens/AgentUsage";
 import { AppStatus } from "./screens/AppStatus";
@@ -14,7 +14,7 @@ import { ActivityRail, VIEWS } from "./screens/SideBars";
 import type { View } from "./screens/SideBars";
 import { START_DOCK, isDockLayout } from "./screens/TerminalDock";
 import { START_RIGHT, START_SHELL, Workspace, isRightLayout, isShellLayout } from "./screens/Workspace";
-import { MODULES, isOverrides, valueOf, withValue } from "./screens/settingsCatalog";
+import { MODULES, askLimits, isOverrides, valueOf, withValue } from "./screens/settingsCatalog";
 import type { ModuleId } from "./screens/settingsCatalog";
 import { useUpdates } from "./screens/UpdateSettings";
 import { useAgents } from "./screens/useAgents";
@@ -140,7 +140,7 @@ function Desk() {
               onCommand={(id) => actions[id]?.()}
               onShow={() => setView("workspace")}
               onOpenFolder={openFolder}
-              onAgentSettings={() => openSettings("agent")} onModelSettings={() => openSettings("model")} modelServer={valueOf(overrides, "model.endpoint") as string} usesHarness={valueOf(overrides, "harness.enabled") as boolean}
+              onAgentSettings={() => openSettings("agent")} onModelSettings={() => openSettings("model")} modelServer={valueOf(overrides, "model.endpoint") as string} usesHarness={valueOf(overrides, "harness.enabled") as boolean} askLimits={askLimits(overrides)}
               onRead={setLastRead}
             />
           </div>
@@ -151,9 +151,7 @@ function Desk() {
                 path={view === "settings" ? [] : [{ label: "Workspace", onSelect: () => setView("workspace") }, ...(folder ? [{ label: folder.name }] : [])]}
                 title={VIEWS[view].title}
                 actions={
-                  view === "settings" ? (
-                    <Tag tone="idle">{t("sampleData")}</Tag>
-                  ) : (
+                  view !== "settings" && (
                     <Button icon={<FolderIcon />} onClick={openFolder}>
                       {t("openFolder")}
                     </Button>

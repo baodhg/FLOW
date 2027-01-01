@@ -1,3 +1,4 @@
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -14,8 +15,8 @@ use tauri::ipc::Channel;
 use crate::agent_runtime::main_worktree;
 use crate::search_path::SearchPath;
 
-const TOKEN_BUDGET: usize = 32_000;
-const EXCERPTS_PER_SEARCH: usize = 8;
+const TOKEN_BUDGET: RangeInclusive<usize> = 8_000..=32_000;
+const EXCERPTS_PER_SEARCH: RangeInclusive<usize> = 1..=20;
 
 pub fn model_state(server: &str) -> Result<ServerState> {
     Ok(LlamaServer::new(server.parse()?).state())
@@ -28,6 +29,60 @@ pub struct AskRequest {
     pub worktree: String,
     pub server: String,
     pub harness: bool,
+    pub budget_tokens: usize,
+    pub excerpts: usize,
+}
+
+impl AskRequest {
+    fn check_limits(&self) -> Result<()> {
+        for (name, value, allowed) in [
+            ("budget_tokens", self.budget_tokens, TOKEN_BUDGET),
+            ("excerpts", self.excerpts, EXCERPTS_PER_SEARCH),
+        ] {
+            require(allowed.contains(&value), ErrorCode::InvalidArgument, || {
+                format!(
+                    "{name} is {value}; expected {} to {}",
+                    allowed.start(),
+                    allowed.end()
+                )
+            })?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum HarnessStatus {
+    Missing,
+    NotInitialised { version: String },
+    Unsupported { version: String },
+    Failed { reason: String },
+    Ready { version: String, rules: usize },
+}
+
+impl HarnessStatus {
+    pub fn read(folder: &Path, path: &SearchPath) -> Self {
+        let root = main_worktree(folder).unwrap_or_else(|_| folder.to_path_buf());
+        let mut harness = installed_harness(&root, "", path);
+        harness.redact();
+        match harness {
+            Harness::Missing => Self::Missing,
+            Harness::NotInitialised { version } => Self::NotInitialised { version },
+            Harness::Unsupported { version } => Self::Unsupported { version },
+            Harness::Failed { reason } => Self::Failed { reason },
+            Harness::Ready { version, brief } => Self::Ready {
+                version,
+                rules: brief.rules.len(),
+            },
+        }
+    }
+}
+
+fn installed_harness(root: &Path, task: &str, path: &SearchPath) -> Harness {
+    path.find("flow").map_or(Harness::Missing, |program| {
+        Harness::read_with(&program, path.login(), root, task, &[])
+    })
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -139,6 +194,7 @@ impl AskSessions {
             ErrorCode::InvalidArgument,
             || "question must not be empty".to_owned(),
         )?;
+        asked.check_limits()?;
         let server = LlamaServer::new(asked.server.parse()?);
         let is_cancelled = self.begin(&asked.query_id, &server);
         let found = answer(asked, folder, path, request, &server, &is_cancelled, output);
@@ -162,9 +218,7 @@ impl AskSessions {
 fn project_rules(asked: &AskRequest, folder: &Path, path: &SearchPath) -> (Harness, Vec<Warning>) {
     let root = main_worktree(folder).unwrap_or_else(|_| folder.to_path_buf());
     let (harness, problem) = if asked.harness {
-        let harness = path.find("flow").map_or(Harness::Missing, |program| {
-            Harness::read_with(&program, path.login(), &root, asked.question.trim(), &[])
-        });
+        let harness = installed_harness(&root, asked.question.trim(), path);
         let problem = match &harness {
             Harness::Ready { .. } | Harness::NotInitialised { .. } => None,
             Harness::Missing => Some("flow is not installed".to_owned()),
@@ -211,8 +265,8 @@ fn answer(
             text: &asked.question,
             files: &workspace.files,
             harness: &harness,
-            budget_tokens: TOKEN_BUDGET,
-            limit: EXCERPTS_PER_SEARCH,
+            budget_tokens: asked.budget_tokens,
+            limit: asked.excerpts,
         },
         &|step| {
             if output.send(AskEvent::Step { step }).is_err() {
@@ -222,7 +276,12 @@ fn answer(
     )?;
     let mut warnings = Warning::from_scan(&workspace);
     warnings.extend(missing_rules);
-    warnings.extend(Warning::from_ask(&report, TOKEN_BUDGET, &omitted, capped));
+    warnings.extend(Warning::from_ask(
+        &report,
+        asked.budget_tokens,
+        &omitted,
+        capped,
+    ));
     let project = ProjectContext::of(&harness, &omitted);
     let answer = Success {
         data: report,
@@ -283,6 +342,8 @@ mod tests {
             worktree: ".".into(),
             server: "127.0.0.1:1".into(),
             harness: true,
+            budget_tokens: 32_000,
+            excerpts: 8,
         };
         let cancelled = AtomicBool::new(true);
         let output = Channel::new(|_| panic!("unexpected step after cancellation"));

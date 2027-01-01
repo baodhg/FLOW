@@ -97,6 +97,8 @@ fn mỗi_cửa_sổ_chỉ_được_cấp_đúng_lệnh_của_nó() {
                 "allow-list-folder",
                 "allow-list-handoffs",
                 "allow-list-mcp-servers",
+                "allow-read-mcp-access",
+                "allow-read-harness-status",
                 "allow-list-past-sessions",
                 "allow-list-worktrees",
                 "allow-read-agent-usage",

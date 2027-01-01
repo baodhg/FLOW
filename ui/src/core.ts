@@ -4,6 +4,7 @@ import type { ModelState } from "./modelState";
 import type { UsageCommands } from "./agentUsage.ts";
 import type { ErrorBody, Hit } from "./kit";
 import type { McpChange, McpCommands } from "./mcpServers";
+import type { HarnessStatus } from "./projectStatus";
 
 export interface OpenedFolder {
   name: string;
@@ -799,7 +800,7 @@ interface Commands extends McpCommands, UsageCommands {
   choose_folder: { input: undefined; output: OpenedFolder | null };
   search_stream: { input: { request: { query_id: string; query: string; limit: number; cursor: string | null; options: SearchOptions }; output: Channel<SearchStreamEvent> }; output: null };
   cancel_search: { input: { query_id: string }; output: null };
-  ask_stream: { input: { root: string; request: { query_id: string; question: string; worktree: string; server: string; harness: boolean }; output: Channel<AskEvent> }; output: null };
+  ask_stream: { input: { root: string; request: { query_id: string; question: string; worktree: string; server: string; harness: boolean; budget_tokens: number; excerpts: number }; output: Channel<AskEvent> }; output: null };
   cancel_ask: { input: { query_id: string }; output: null };
   model_state: { input: { server: string }; output: ModelState };
   read_file: { input: { path: string }; output: Success<OpenedFile> };
@@ -836,6 +837,7 @@ interface Commands extends McpCommands, UsageCommands {
   read_handoff: { input: { worktree: string; task: string }; output: HandoffRead };
   list_worktrees: { input: undefined; output: Success<WorktreeList> };
   folder_changes: { input: { worktree: string }; output: FolderChanges };
+  read_harness_status: { input: undefined; output: HarnessStatus };
   read_interface: { input: undefined; output: Record<string, unknown> };
   save_interface: { input: { name: string; value: unknown }; output: null };
   read_diff: { input: { worktree: string; mode: CompareMode; branch: string | null }; output: Success<LabeledDiff> };
@@ -908,6 +910,8 @@ async function call<Name extends keyof Commands>(name: Name, input?: Commands[Na
 
 export const readAgentUsage = () => call("read_agent_usage");
 export const setUsageSource = (agent: string, enabled: boolean) => call("set_usage_source", { agent, enabled });
+export const readMcpAccess = () => call("read_mcp_access");
+export const readHarnessStatus = () => call("read_harness_status");
 export const listMcpServers = () => call("list_mcp_servers");
 export const readMcpPaste = (text: string) => call("read_mcp_paste", { text });
 export const addMcpServers = (text: string, names: string[]) => call("add_mcp_servers", { text, names });
@@ -920,8 +924,8 @@ export const chooseFolder = () => call("choose_folder");
 export const searchStream = (queryId: string, query: string, limit: number, cursor: string | null, options: SearchOptions, onMessage: (message: SearchStreamEvent) => void) =>
   call("search_stream", { request: { query_id: queryId, query, limit, cursor, options }, output: channel(onMessage) });
 export const cancelSearch = (queryId: string) => call("cancel_search", { query_id: queryId });
-export const askStream = (root: string, queryId: string, question: string, worktree: string, server: string, harness: boolean, onMessage: (event: AskEvent) => void) =>
-  call("ask_stream", { root, request: { query_id: queryId, question, worktree, server, harness }, output: channel(onMessage) });
+export const askStream = (root: string, queryId: string, question: string, worktree: string, server: string, harness: boolean, limits: { budget: number; excerpts: number }, onMessage: (event: AskEvent) => void) =>
+  call("ask_stream", { root, request: { query_id: queryId, question, worktree, server, harness, budget_tokens: limits.budget, excerpts: limits.excerpts }, output: channel(onMessage) });
 export const cancelAsk = (queryId: string) => call("cancel_ask", { query_id: queryId });
 export const readModelState = (server: string) => call("model_state", { server });
 export const listFolder = (path: string) => call("list_folder", { path });
