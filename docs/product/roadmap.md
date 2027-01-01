@@ -676,6 +676,24 @@ Chạy lại từng bộ, lệnh in thêm các từ khớp ở mỗi câu:
 FLOW_EVAL_ROOT=<thư mục repo> FLOW_EVAL_SUITE=<tệp đề> FLOW_EVAL_MISSES=1 cargo test --locked --release --test search_eval -- --ignored --nocapture
 ```
 
+#### Thử chỉnh xếp hạng: chưa giữ thay đổi nào
+
+Mỗi lần chỉ đổi một yếu tố, trên cùng 146 câu. Đo cả hai việc: tệp đúng có trong năm đoạn đầu, và có đoạn nào chạm đúng dòng bằng chứng, với 100 câu có ghi dòng.
+
+| Thay đổi | Đúng tệp, trên 146 | Câu mất | Đúng dòng, trên 100 | Câu mất |
+|---|---:|---:|---:|---:|
+| Hiện tại | 103 | | 28 | |
+| Năm đoạn đầu thuộc năm tệp khác nhau | 105 | 0 | 25 | 4 |
+| Nhân điểm tài liệu với 0,6 | 104 | 1 | 30 | 0 |
+| Cả hai thay đổi trên | 108 | 0 | 26 | 4 |
+| Bỏ từ nối ở câu từ năm từ trở lên | 103 | 4 | 32 | 2 |
+| Bỏ từ nối và nhân điểm tài liệu với 0,6 | 104 | 5 | 33 | 1 |
+| Giảm ảnh hưởng của độ dài đoạn, `b` từ 0,75 xuống 0,5 | 103 | 1 | 32 | 0 |
+| Tên khai báo nặng 5 thay vì 10 | 101 | 2 | 28 | 1 |
+| Cộng điểm theo cả tệp | 103 | 0 | 28 | 0 |
+
+Không dòng nào tăng rõ ở cả hai cột mà không làm mất câu nào. Chênh lệch chỉ từ 1 tới 6 câu trên bộ đã lộ, nên chọn tiếp theo bảng này là khớp theo đề. Giữ nguyên cách xếp hạng. 16 câu trượt vì tệp đúng có ít từ của câu hỏi, và đổi trọng số không giúp được nhóm này; chúng cần truy vấn khác. Vì vậy mô tả của `flow_search` nay nói rõ đây là tìm theo từ khoá và khi nào nên tìm lại. Chưa đo tác dụng với client thật.
+
 ## Cổng M1
 
 Đo khi trình soạn thảo và Docker đang mở.
