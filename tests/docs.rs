@@ -656,12 +656,12 @@ fn core_boundary_uses(file: &str, source: &str) -> Vec<&'static str> {
         (
             "src/runtime.rs",
             "HTTP client",
-            r"(?m)(?:\bureq\s*::|^\s*use\s+ureq\b)",
+            r"\bureq\b|\b(?:TcpStream|TcpListener|UdpSocket)\b|\bnet\s*::\s*\*",
         ),
         (
             "src/process.rs",
             "process command",
-            r"(?s)\bstd\s*::\s*process\s*::\s*(?:Command\b|\{[^}]*\bCommand\b)",
+            r"\bCommand\s*::\s*new\b|\bprocess\s*::\s*(?:\*|Command\b|\{[^}]*\bCommand\b)",
         ),
     ];
     boundaries
@@ -697,6 +697,42 @@ fn phát_hiện_lối_gọi_http_và_chạy_lệnh_nằm_ngoài_mô_đun_chủ()
         core_boundary_uses("src/workspace.rs", process),
         ["process command"]
     );
+    for network in [
+        "use std::net::TcpStream;",
+        "use std::{io, net::UdpSocket};",
+        "use std::net::*;",
+        "extern crate ureq;",
+    ] {
+        assert_eq!(
+            core_boundary_uses("src/workspace.rs", network),
+            ["HTTP client"],
+            "{network}"
+        );
+    }
+    for process in [
+        "use std::process;\nfn run() { process::Command::new(\"git\"); }",
+        "use std::{fs, process::Command};",
+        "use std::process::*;",
+        "use std::{fs, process::{Child, Command as Start}};",
+        "use tokio::process::Command;",
+    ] {
+        assert_eq!(
+            core_boundary_uses("src/workspace.rs", process),
+            ["process command"],
+            "{process}"
+        );
+    }
+    for allowed in [
+        "use std::process::ExitCode;",
+        "let id = std::process::id();",
+        "use crate::process::{Finished, run_git};",
+        "use std::net::SocketAddr;",
+    ] {
+        assert!(
+            core_boundary_uses("src/workspace.rs", allowed).is_empty(),
+            "{allowed}"
+        );
+    }
 }
 
 const FOUNDATIONS: [&str; 6] = [
