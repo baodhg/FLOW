@@ -12,6 +12,7 @@ const KEYS: Record<string, { code: string; number: number; text?: string }> = {
   Tab: { code: "Tab", number: 9 },
   ArrowDown: { code: "ArrowDown", number: 40 },
   ArrowUp: { code: "ArrowUp", number: 38 },
+  "\\": { code: "Backslash", number: 220, text: "\\" },
   " ": { code: "Space", number: 32, text: " " },
 };
 
@@ -33,7 +34,7 @@ export class Chrome {
     socket.onclose = () => this.#waiting.forEach(({ reject }) => reject(new Error("Chrome closed the connection")));
   }
 
-  static async open(url: string): Promise<Chrome> {
+  static async open(url: string, before?: string): Promise<Chrome> {
     const program = process.env.FLOW_CHROME ?? PROGRAMS.find(existsSync);
     if (!program) throw new Error("Chrome was not found; install it or set FLOW_CHROME to its program");
     const profile = mkdtempSync("/tmp/flow-chrome-");
@@ -64,6 +65,7 @@ export class Chrome {
       });
       const chrome = new Chrome(socket, stop);
       for (const domain of ["Page", "Runtime", "Log"]) await chrome.send(`${domain}.enable`);
+      if (before) await chrome.send("Page.addScriptToEvaluateOnNewDocument", { source: before });
       await chrome.send("Page.navigate", { url });
       return chrome;
     } catch (error) {
