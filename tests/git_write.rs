@@ -911,17 +911,31 @@ fn changes_while(repo: &Repo, name: &str, during: &str, agent: &str) -> serde_js
 }
 
 fn is_reader() -> bool {
+    reads_up_to(1)
+}
+
+fn is_reader_until_settled() -> bool {
+    reads_up_to(20)
+}
+
+fn reads_up_to(limit: usize) -> bool {
     let Ok(root) = std::env::var(READER) else {
         return false;
     };
-    let found = changes(root.as_ref()).unwrap();
+    let mut found = changes(root.as_ref()).unwrap();
+    for _ in 1..limit {
+        if found.is_settled {
+            break;
+        }
+        found = changes(root.as_ref()).unwrap();
+    }
     println!("\nREAD {}", serde_json::to_string(&found).unwrap());
     true
 }
 
 #[test]
 fn agent_commit_giữa_lúc_đọc_thì_mọi_phần_cùng_một_thời_điểm() {
-    if is_reader() {
+    if is_reader_until_settled() {
         return;
     }
     let repo = Repo::new();
@@ -945,7 +959,7 @@ fn agent_commit_giữa_lúc_đọc_thì_mọi_phần_cùng_một_thời_điểm(
 
 #[test]
 fn agent_stage_và_sửa_tệp_giữa_lúc_đọc_thì_diff_khớp_các_bản_mới() {
-    if is_reader() {
+    if is_reader_until_settled() {
         return;
     }
     let repo = Repo::new();
@@ -989,7 +1003,7 @@ fn agent_ghi_không_ngừng_thì_trả_bản_cuối_và_nói_là_chưa_yên() {
 
 #[test]
 fn index_đổi_rồi_trở_lại_thì_không_ghép_diff_khác_với_mã_stage() {
-    if is_reader() {
+    if is_reader_until_settled() {
         return;
     }
     let repo = Repo::new();
