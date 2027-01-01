@@ -1141,15 +1141,22 @@ mod tests {
         assert!(crowd.sync.followed.is_empty());
     }
 
-    fn sampled_descriptors() -> u32 {
-        pidinfo::<BSDInfo>(std::process::id() as i32, 0)
+    fn sampled_descriptors() -> usize {
+        let process = std::process::id() as i32;
+        let slots = pidinfo::<BSDInfo>(process, 0).unwrap().pbi_nfiles as usize;
+        listpidinfo::<ListFDs>(process, slots + SPARE_FILES)
             .unwrap()
-            .pbi_nfiles
+            .len()
     }
 
     #[test]
     #[ignore = "measures discovery using five local fixtures with no transcript bytes"]
     fn đo_dò_bản_ghi_khi_năm_phiên_chưa_mở_log() {
+        let before = sampled_descriptors();
+        let control = File::open("/dev/null").unwrap();
+        assert!(sampled_descriptors() > before);
+        drop(control);
+        assert_eq!(sampled_descriptors(), before);
         for folders in [1, 64, 256] {
             let mut crowd = Crowd::new(5);
             for id in 1..folders {
@@ -1168,6 +1175,7 @@ mod tests {
                 peak = peak.max(sampled_descriptors());
             }
             samples.sort_unstable();
+            drop(crowd);
             println!(
                 "5 sessions, {folders} folders, 32 ticks, 0 parsed bytes, median {} µs, longest {} µs, sampled descriptors before {before}, peak {peak}, after {}",
                 samples[16],

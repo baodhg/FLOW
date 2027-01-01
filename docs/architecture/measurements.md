@@ -388,18 +388,20 @@ Người dùng chốt hai trần dò theo REQ-055. Một vòng dò giữ tối �
 
 Bộ đếm tính mục do trình duyệt thư mục trả về và phép kiểm đường dẫn bản ghi. Việc đọc tệp nhận diện tiến trình, đọc nội dung và cơ chế dò của Codex/Antigravity có phạm vi riêng. Số descriptor lấy mẫu giữa các nhịp, không quan sát mức đỉnh bên trong lời gọi hệ thống.
 
-Đo ba lần trên Apple M6, macOS 27.3 (26C62), Rust 1.100.1, cùng chế độ debug. Mốc trước thay đổi có mã chạy từ fd3e9e54cea6bec43cc4a4fb9304296a438b9b29 cùng thay đổi fixture trong 0c31b62454b996d64cb93c31b56dfc92166066a5. Bản sau đo đúng blob mã tệp `running_model.rs` `91f40d0c2461eca7c0c81c09704b6a4150c154c0`. Biên dịch bằng `cargo test --locked -p flow-desk --lib --no-run --message-format=json`, rồi dùng `/usr/bin/time -l <binary> <tên ca đầy đủ> --ignored --exact --nocapture`. Hai ca là `đo_dò_bản_ghi_khi_năm_phiên_chưa_mở_log` và `đo_một_nhịp_khi_nhiều_phiên_cùng_tồn` trong module `agents::supervisor::running_model::tests`. Ca nội dung đặt `FLOW_MODEL_SESSIONS=5`. Chỉ dùng tệp dựng sẵn, không dùng nhà cung cấp.
+Đo ba lần trên Apple M6, macOS 27.3 (26C62), Rust 1.100.1, cùng chế độ debug. Mốc trước thay đổi có mã chạy từ fd3e9e54cea6bec43cc4a4fb9304296a438b9b29 cùng fixture trong 0c31b62454b996d64cb93c31b56dfc92166066a5 và cùng phép đếm ListFDs ở bản sau. Trước mỗi ca dò, fixture mở và đóng một tệp đối chứng để kiểm bộ đếm. Bản sau đo đúng blob mã tệp `running_model.rs` `5d4adaa636d3a8369e03a91bcaf7d40a5fe1e933`. Biên dịch bằng `cargo test --locked -p flow-desk --lib --no-run --message-format=json`, rồi dùng `/usr/bin/time -l <binary> <tên ca đầy đủ> --ignored --exact --nocapture`. Hai ca là `đo_dò_bản_ghi_khi_năm_phiên_chưa_mở_log` và `đo_một_nhịp_khi_nhiều_phiên_cùng_tồn` trong module `agents::supervisor::running_model::tests`. Ca nội dung đặt `FLOW_MODEL_SESSIONS=5`. Chỉ dùng tệp dựng sẵn, không dùng nhà cung cấp.
 
 | Chỉ số quan sát | Trước | Sau |
 |---|---:|---:|
-| Dò 256 thư mục, khoảng trung vị mỗi nhịp | 1,513–1,665 ms | 1,441–1,465 ms |
-| Dò 256 thư mục, lớn nhất trong 96 nhịp | 3,621 ms | 3,950 ms |
-| Dò, RSS cao nhất từng tiến trình | 11.157.504–11.206.656 byte | 11.108.352–11.157.504 byte |
-| Dò, CPU user / system từng tiến trình | 0,01–0,02 / 0,07–0,11 s | 0,01–0,02 / 0,05–0,09 s |
-| Đọc nội dung, khoảng trung vị mỗi nhịp | 247,059–256,444 ms | 232,810–233,606 ms |
-| Đọc nội dung, RSS cao nhất từng tiến trình | 20.692.992–20.742.144 byte | 20.692.992–20.791.296 byte |
-| Đọc nội dung, CPU user / system từng tiến trình | 1,26–1,31 / 0,01–0,02 s | 1,15–1,17 / 0,01 s |
-| Descriptor ở các mốc lấy mẫu, cả hai ca | 25 | 25 |
+| Dò 256 thư mục, khoảng trung vị mỗi nhịp (ms) | 1,510–2,779 | 1,488–1,827 |
+| Dò 256 thư mục, lớn nhất trong 96 nhịp (ms) | 12,679 | 6,163 |
+| Dò, RSS cao nhất từng tiến trình | 11.534.336–11.550.720 byte | 11.173.888–11.288.576 byte |
+| Dò, CPU user / system từng tiến trình | 0,01–0,02 / 0,08–0,14 s | 0,01 / 0,06–0,10 s |
+| Dò, descriptor trước / đỉnh lấy mẫu / sau dọn | 3 / 3 / 3 | 3 / 8 / 3 |
+| Đọc nội dung, khoảng trung vị mỗi nhịp (ms) | 260,362–516,368 | 239,897–252,845 |
+| Đọc nội dung, lớn nhất trong các lượt đo (ms) | 705,111 | 294,893 |
+| Đọc nội dung, RSS cao nhất từng tiến trình | 20.889.600–20.987.904 byte | 20.856.832–20.922.368 byte |
+| Đọc nội dung, CPU user / system từng tiến trình | 1,28–1,48 / 0,02 s | 1,25–1,29 / 0,01 s |
+| Đọc nội dung, descriptor trước / đỉnh lấy mẫu / sau | 3 / 3 / 3 | 3 / 3 / 3 |
 | Dữ liệu tồn đầu ca nội dung và số nhịp đọc hết | 41.943.000 byte, 6 nhịp | 41.943.000 byte, 6 nhịp |
 
 Dò không đọc byte nội dung. Cả hai bản đọc nhiều nhất 8.388.608 byte nội dung trong một nhịp. Các giá trị CPU và RSS tính cả chuẩn bị dữ liệu và bộ chạy test. Mẫu ngắn này chỉ mô tả hai fixture, chưa đo tích hợp Desk, PTY, WebKit, vòng đời thật hoặc ảnh hưởng tới nhà cung cấp.
