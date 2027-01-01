@@ -116,7 +116,7 @@ impl Desk {
     }
 
     fn reload_page(&self) {
-        flow_desk::window::on_page_started(self.app.handle());
+        flow_desk::window::on_window_loading(self.app.handle());
     }
 
     fn write(&self, id: &Value, input: &str) {

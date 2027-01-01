@@ -2,12 +2,12 @@ use std::borrow::Cow;
 use std::io::{Write, stdout};
 use std::sync::Arc;
 
-use flow_desk::window::{MAIN, on_page_started};
+use flow_desk::window::{MAIN, PageInBrowser, on_page_started};
 use serde_json::Value;
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse};
 use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
 use tauri::webview::InvokeRequest;
-use tauri::{AppHandle, Assets, Context, Manager, Runtime};
+use tauri::{AppHandle, Assets, Builder, Context, Manager, Runtime};
 
 use crate::outbox::{Outbox, PageId};
 use crate::server::Core;
@@ -56,6 +56,10 @@ impl<R: Runtime> Assets<R> for Nothing {
     fn csp_hashes(&self, _: &AssetKey) -> Box<dyn Iterator<Item = CspHash<'_>> + '_> {
         Box::new(std::iter::empty())
     }
+}
+
+pub fn in_browser<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+    builder.manage(PageInBrowser)
 }
 
 pub fn context<R: Runtime>() -> Context<R> {
