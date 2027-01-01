@@ -335,11 +335,28 @@ Duyệt ngày 2026-12-24; đi theo REQ-034, chỉ có trên macOS. Bảng ở th
 - Bảng rộng 356 và cao theo nội dung, không vượt mép dưới màn hình. Danh sách ứng dụng cao cố định và cuộn riêng; ở SSD và Mạng thì thấp hơn vì thường ít ứng dụng. Trên cùng là tên chỉ số; muốn xem chỉ số khác thì bấm mục của nó trên thanh menu.
 - Mỗi mục đi từ số lớn, biểu đồ hai phút gần nhất, phần cấu tạo, tới danh sách ứng dụng. Rê chuột trên biểu đồ thì các số phía trên và phần cấu tạo đổi theo lúc đó; danh sách ứng dụng luôn là hiện tại.
 - Mỗi loại nhân có màu riêng theo năng lực: ngọc cho Tiết kiệm, tím cho Hiệu năng, hồng đậm cho Siêu. Ba màu này chỉ dùng cho nhân CPU, luôn kèm nhãn.
-- Các phần của một tổng dùng một màu xanh với độ đậm khác nhau, luôn có nhãn. Tải lên và tải xuống, đọc và ghi mỗi bên một thang, mức cao nhất ghi ở đúng bên đó; người dùng chốt ngày 2027-01-01 để bên nhỏ không thành đường phẳng khi bên kia tăng vọt. Hai bên không so được bằng độ cao.
+- Người dùng / Hệ thống của CPU dùng một màu xanh với hai độ đậm. Ứng dụng, Hệ thống giữ, Đã nén của RAM là xanh dương, ngọc, tím; tải lên và tải xuống, đọc và ghi là xanh dương và ngọc; luôn có nhãn. Hai chiều mỗi bên một thang, mức cao nhất ghi ở đúng bên đó; người dùng chốt ngày 2027-01-01 để bên nhỏ không thành đường phẳng khi bên kia tăng vọt. Hai bên không so được bằng độ cao.
 - Mức cao nhất của biểu đồ nằm ngoài vùng vẽ để không đè lên đỉnh.
 - Khi bảng mở, số lớn đổi mỗi giây và đổi ngay, không có hiệu ứng lật; biểu đồ vẫn hai giây một điểm. Số nào không đọc được thì hiện dấu gạch.
-- Bảng CPU ghi tải 1, 5, 15 phút, nhiệt độ và thời gian bật máy mỗi thứ một hàng; ba cụm nhân nằm gọn trong lề bảng.
-- Đầu bảng RAM chỉ có số đang dùng trên tổng và phần trăm; áp lực và Swap mỗi thứ một hàng dưới phần cấu tạo để không bị cắt ở mép bảng.
+- Mỗi số đo đứng một ô riêng có nhãn ở trên. Không nối nhiều số bằng dấu chấm và không đặt chữ sát số trong cùng một giá trị; người dùng chốt ngày 2027-01-01. Tải hệ thống là ba ô 1, 5, 15 phút kèm số nhân của máy.
+- Số nào nói được tình trạng máy thì tô theo mức: xanh lá là bình thường, cam là cao, đỏ là nguy hiểm. Cam và đỏ luôn kèm tam giác và chữ cho trình đọc màn hình. Số không có mức nguy cơ, như dung lượng tổng, tốc độ, thời gian bật máy, giữ màu chữ thường. Không đọc được thì không tô. Ngưỡng nằm ở `ui/src/resourceLevels.ts`:
+
+  | Số đo | Cao | Nguy hiểm |
+  |---|---|---|
+  | CPU, từng cụm nhân, GPU | 60% | 85% |
+  | Tải hệ thống trên mỗi nhân | 1 | 2 |
+  | Nhiệt độ CPU | 80 °C | 95 °C |
+  | RAM và áp lực | macOS báo căng | macOS báo nguy cấp |
+  | Swap so với RAM | 25% | 50% |
+  | SSD đã dùng | 80% | 90% |
+  | Nhiệt độ SSD | 60 °C | 70 °C |
+  | Tình trạng SSD | còn 20% | còn 10% hoặc ổ báo lỗi |
+  | Độ trễ | 100 ms | 300 ms |
+  | Độ biến thiên | 30 ms | 100 ms |
+  | Kết nối | | mất kết nối |
+
+- Ba cụm nhân nằm gọn trong lề bảng.
+- Đầu bảng RAM chỉ có số đang dùng trên tổng và phần trăm; áp lực, mức áp lực và Swap là ba ô dưới phần cấu tạo. RAM đầy mà macOS báo bình thường thì không tô cảnh báo, vì macOS dùng RAM trống làm bộ đệm.
 - Khi thanh menu hết chỗ, macOS không xếp thêm mục mới, kể cả trong phần "»"; mục của FLOW có thể không hiện cho tới khi bớt mục khác.
 - SSD ghi phần trăm đã dùng, tên trên thanh menu và tên bảng đều là SSD. Bảng SSD có tổng đã đọc và ghi từ lúc bật máy, nhiệt độ và tình trạng. Bảng Mạng ghi mỗi thông tin kết nối một hàng, chữ chọn được để chép. macOS che địa chỉ MAC với ứng dụng thì hiện dấu gạch kèm lý do khi rê chuột, không hiện địa chỉ giả. Internet, độ trễ, độ biến thiên và 90 ô lịch sử chỉ có khi bật đo kết nối; chưa bật thì ghi "Chưa đo".
 - Tiến trình gộp theo ứng dụng, dải nền sau tên cho biết tỉ lệ so với ứng dụng đứng đầu. Bấm để xem tiến trình con. Danh sách bị cắt thì ghi số đang hiện trên tổng số.

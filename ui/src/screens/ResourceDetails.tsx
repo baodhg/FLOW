@@ -11,6 +11,8 @@ import type { Series } from "../kit/trend";
 import { FailureNotice } from "./FailureNotice";
 import { useConnection, useResourceApps, useResourceDevice } from "./useResources";
 import { currentLocale, labels, t } from "../language";
+import { driveHealthLevel, driveHeatLevel, jitterLevel, latencyLevel, loadLevel, pressureLevel, processorHeatLevel, processorLevel, swapLevel, volumeLevel } from "../resourceLevels";
+import type { Level } from "../resourceLevels";
 
 export type ResourceMetric = Metric | "swap" | "gpu";
 type Limits = string | [high: string, low: string];
@@ -20,6 +22,8 @@ export const SLOTS = 60;
 export const MISSING = "—";
 export const COUNTER_STEPS = 5;
 const COUNTER_SECONDS = 11;
+const LEVEL_LABELS = labels({ high: "levelHigh", danger: "levelDanger" });
+const LOAD_MINUTES = [1, 5, 15];
 const CORE_LABELS = labels({ efficiency: "lowPower", performance: "performance", super: "super" });
 const PRESSURE_LABELS = labels({ normal: "normal", warning: "elevated", critical: "critical" });
 const SPAN_STARTS: Record<number, string> = labels({ 120: "n2MinutesAgo", 900: "n15MinutesAgo", 3600: "n1HourAgo", 86400: "n24HoursAgo" });
@@ -133,7 +137,7 @@ function CpuDetails({ data, sample, chart }: DetailsProps) {
   return (
     <>
       <header>
-        <Big quantity={cpu ? percent(cpu.user + cpu.system) : undefined} />
+        <Big quantity={cpu ? percent(cpu.user + cpu.system) : undefined} level={processorLevel(cpu && cpu.user + cpu.system)} />
         <Fact tone="soft" label={t("user")} value={text(cpu ? percent(cpu.user) : undefined)} />
         <Fact tone="strong" label={t("system")} value={text(cpu ? percent(cpu.system) : undefined)} />
       </header>
@@ -150,6 +154,7 @@ function CpuDetails({ data, sample, chart }: DetailsProps) {
         <div className="resource-cores">
           {groups.map(({ kind, cores }) => {
             const loads = cores.map((core) => cpu.cores[core] ?? 0);
+            const average = loads.reduce((sum, value) => sum + value, 0) / loads.length;
             return (
               <div key={kind ?? "all"} data-core={kind ?? undefined} style={{ flex: cores.length }}>
                 <div>
@@ -164,19 +169,27 @@ function CpuDetails({ data, sample, chart }: DetailsProps) {
                     <i />
                     {kind ? CORE_LABELS[kind] : t("cores")}
                   </span>
-                  <b>{joined(percent(loads.reduce((sum, value) => sum + value, 0) / loads.length))}</b>
+                  <b data-level={processorLevel(average)}>{joined(percent(average))}</b>
                 </p>
               </div>
             );
           })}
         </div>
       )}
-      <Facts
-        isList
-        rows={[
-          [t("load1515Minutes"), data.facts.load?.map((value) => decimalText(value)).join(" · ")],
-          [t("temperature"), degrees(device.data?.processor_temperature)],
-          [t("uptime"), data.facts.booted_at === null ? undefined : uptimeText(data.facts.booted_at)],
+      <p className="resource-group">
+        {t("systemLoad")}
+        {cpu && <span>{t("countCores", { count: cpu.cores.length })}</span>}
+      </p>
+      <Tiles
+        tiles={LOAD_MINUTES.map((minutes, index) => {
+          const load = data.facts.load?.[index];
+          return { label: t("countMinutes", { count: minutes }), value: load === undefined ? undefined : decimalText(load), level: load === undefined || !cpu ? undefined : loadLevel(load, cpu.cores.length) };
+        })}
+      />
+      <Tiles
+        tiles={[
+          { label: t("temperature"), value: degrees(device.data?.processor_temperature), level: processorHeatLevel(device.data?.processor_temperature) },
+          { label: t("uptime"), value: data.facts.booted_at === null ? undefined : uptimeText(data.facts.booted_at) },
         ]}
       />
       <Apps metric="cpu" unit="CPU" format={(value) => joined(percent(value, 1))} />
@@ -191,17 +204,19 @@ function MemoryDetails({ data, sample, chart, hasSwap }: DetailsProps & { hasSwa
   const parts = memory
     ? [
         { label: t("apps"), bytes: memory.app, tone: "strong" },
-        { label: t("wired"), bytes: memory.wired, tone: "soft" },
-        { label: t("compressed"), bytes: memory.compressed, tone: "pale" },
+        { label: t("wired"), bytes: memory.wired, tone: "second" },
+        { label: t("compressed"), bytes: memory.compressed, tone: "third" },
         { label: t("remaining"), bytes: Math.max(0, memory.total - memory.used), tone: "empty" },
       ]
     : [];
-  const swap: Row = ["Swap", memory?.swap ? joined(memorySize(memory.swap.used)) : undefined];
+  const pressure = pressureLevel(data.pressure);
+  const level = sample === (data.current ?? data.samples.at(-1)) ? pressure : undefined;
+  const swap: Tile = { label: "Swap", value: memory?.swap ? joined(memorySize(memory.swap.used)) : undefined, level: memory?.swap ? swapLevel(memory.swap.used, memory.total) : undefined };
   return (
     <>
       <header>
-        <Big quantity={memory ? memorySize(memory.used) : undefined} suffix={memory ? `/ ${roundMemory(memory.total)}` : undefined} />
-        <Fact label={t("ramShare")} value={text(memory ? percent((100 * memory.used) / memory.total) : undefined)} />
+        <Big quantity={memory ? memorySize(memory.used) : undefined} suffix={memory ? `/ ${roundMemory(memory.total)}` : undefined} level={level} />
+        <Fact label={t("ramShare")} value={text(memory ? percent((100 * memory.used) / memory.total) : undefined)} level={level} />
       </header>
       {chart(t("ramInUse"), [{ from: zeros(used), to: used, tone: "wash" }], [0, total], memory ? roundMemory(total) : "")}
       <div className="resource-parts" aria-hidden="true">
@@ -220,7 +235,13 @@ function MemoryDetails({ data, sample, chart, hasSwap }: DetailsProps & { hasSwa
           </div>
         ))}
       </dl>
-      <Facts isList rows={[[t("pressure"), <PressureLevel pressure={data.pressure} share={data.pressure_percent} />], ...(hasSwap ? [swap] : [])]} />
+      <Tiles
+        tiles={[
+          { label: t("pressure"), value: data.pressure ? PRESSURE_LABELS[data.pressure] : undefined, level: pressure },
+          { label: t("pressureShare"), value: data.pressure_percent === null ? undefined : joined(percent(data.pressure_percent)), level: pressure },
+          ...(hasSwap ? [swap] : []),
+        ]}
+      />
       <Apps metric="memory" unit="RAM" format={(value) => joined(memorySize(value))} />
     </>
   );
@@ -233,14 +254,9 @@ function SwapDetails({ data, sample, chart }: DetailsProps) {
   return (
     <>
       <header>
-        <Big quantity={swap ? memorySize(swap.used) : undefined} suffix={swap ? `/ ${roundMemory(swap.total)}` : undefined} />
+        <Big quantity={swap ? memorySize(swap.used) : undefined} suffix={swap ? `/ ${roundMemory(swap.total)}` : undefined} level={swap && sample.memory ? swapLevel(swap.used, sample.memory.total) : undefined} />
         <Fact label={t("compressed")} value={text(sample.memory ? memorySize(sample.memory.compressed) : undefined)} />
-        <div className="resource-fact">
-          {t("pressure")}
-          <b>
-            <PressureLevel pressure={data.pressure} />
-          </b>
-        </div>
+        <Fact label={t("pressure")} value={data.pressure ? PRESSURE_LABELS[data.pressure] : MISSING} level={pressureLevel(data.pressure)} />
       </header>
       {chart(t("swapInUse"), [{ from: zeros(used), to: used, tone: "wash" }], [0, limit], roundMemory(limit))}
     </>
@@ -256,7 +272,7 @@ function GpuDetails({ data, sample, chart }: DetailsProps) {
   return (
     <>
       <header>
-        <Big quantity={gpu ? percent(gpu.load) : undefined} />
+        <Big quantity={gpu ? percent(gpu.load) : undefined} level={processorLevel(gpu?.load)} />
         <Fact label={t("gpuMemory")} value={text(gpu ? memorySize(gpu.memory) : undefined)} />
       </header>
       {chart(t("gpuLoad"), [{ from: zeros(load), to: load, tone: "wash" }], [0, 100], "100%", COUNTER_STEPS * data.interval_seconds)}
@@ -279,16 +295,16 @@ function DiskDetails({ data, sample, chart, isLive }: DetailsProps & { isLive: b
             <u data-tone="strong" style={{ flex: volume.total - volume.free }} />
             <u data-tone="empty" style={{ flex: volume.free }} />
           </div>
-          <Facts
-            rows={[
-              [t("used"), joined(diskSize(volume.total - volume.free))],
-              [t("free"), joined(diskSize(volume.free))],
-              [t("total"), joined(diskSize(volume.total))],
+          <Tiles
+            tiles={[
+              { label: t("used"), value: joined(diskSize(volume.total - volume.free)), level: volumeLevel(volume.total - volume.free, volume.total) },
+              { label: t("free"), value: joined(diskSize(volume.free)) },
+              { label: t("total"), value: joined(diskSize(volume.total)) },
             ]}
           />
         </>
       )}
-      {device.failure ? <FailureNotice title={t("cannotReadTheDevice")} failure={device.failure} /> : <Facts isList rows={driveRows(device.data?.drive)} />}
+      {device.failure ? <FailureNotice title={t("cannotReadTheDevice")} failure={device.failure} /> : <Tiles columns={2} tiles={driveTiles(device.data?.drive)} />}
       <Apps metric="disk" unit="" format={(value) => joined(transferRate(value))} />
     </>
   );
@@ -331,7 +347,7 @@ function Flow({ labels, title, rates, now, chart, cadence }: { labels: [string, 
         {labels.map((label, index) => (
           <div key={label}>
             <span>
-              <i data-tone={index === 0 ? "strong" : "soft"} />
+              <i data-tone={index === 0 ? "strong" : "second"} />
               {label}
             </span>
             <Big quantity={now ? transferRate(index === 0 ? now.up : now.down) : undefined} />
@@ -342,7 +358,7 @@ function Flow({ labels, title, rates, now, chart, cadence }: { labels: [string, 
         title,
         [
           { from: zeros(up), to: up, tone: "strong" },
-          { from: zeros(down), to: down, tone: "soft" },
+          { from: zeros(down), to: down, tone: "second" },
         ],
         [-1, 1],
         [joined(transferRate(upPeak)), joined(transferRate(downPeak))],
@@ -355,13 +371,13 @@ function Flow({ labels, title, rates, now, chart, cadence }: { labels: [string, 
 const degrees = (value: number | null | undefined) => (value == null ? undefined : `${Math.round(value)} °C`);
 const size = (value: number | null | undefined) => (value == null ? undefined : totalSize(value));
 
-function driveRows(drive: ResourceDevice["drive"] | undefined): Row[] {
+function driveTiles(drive: ResourceDevice["drive"] | undefined): Tile[] {
   const health = drive?.is_verified === false ? t("driveFailing") : drive?.health == null ? undefined : joined(percent(drive.health));
   return [
-    [t("totalRead"), size(drive?.read), t("sinceStartup")],
-    [t("totalWritten"), size(drive?.written), t("sinceStartup")],
-    [t("temperature"), degrees(drive?.temperature)],
-    [t("driveHealth"), health],
+    { label: t("totalRead"), value: size(drive?.read), hint: t("sinceStartup") },
+    { label: t("totalWritten"), value: size(drive?.written), hint: t("sinceStartup") },
+    { label: t("temperature"), value: degrees(drive?.temperature), level: driveHeatLevel(drive?.temperature) },
+    { label: t("driveHealth"), value: health, level: driveHealthLevel(drive?.health, drive?.is_verified) },
   ];
 }
 
@@ -369,29 +385,44 @@ function linkRows(link: ResourceDevice["link"] | undefined): Row[] {
   const state = link?.is_active == null ? undefined : link.is_active ? t("linkUp") : t("linkDown");
   const addresses = link?.addresses.length ? link.addresses : [undefined];
   return [
-    [t("totalSent"), size(link?.sent), t("sinceStartup")],
-    [t("totalReceived"), size(link?.received), t("sinceStartup")],
     [t("networkInterface"), link ? (link.port ? `${link.port} (${link.interface})` : link.interface) : undefined],
-    [t("linkState"), state],
+    [t("linkState"), state === undefined ? undefined : <Reading level={link?.is_active ? "good" : "danger"}>{state}</Reading>],
     [t("hardwareAddress"), link?.hardware_address ?? undefined, link?.is_hardware_address_hidden ? t("hardwareAddressHidden") : undefined],
     ...addresses.map((address): Row => [address?.includes(":") ? "IPv6" : t("localAddress"), address]),
   ];
 }
 
 export function LinkDetails({ link }: { link?: ResourceDevice["link"] }) {
-  return <Facts isList rows={linkRows(link)} />;
+  return (
+    <>
+      <Tiles
+        columns={2}
+        tiles={[
+          { label: t("totalSent"), value: size(link?.sent), hint: t("sinceStartup") },
+          { label: t("totalReceived"), value: size(link?.received), hint: t("sinceStartup") },
+        ]}
+      />
+      <Facts rows={linkRows(link)} />
+    </>
+  );
 }
 
 const milliseconds = (value: number | null) => (value === null ? undefined : `${decimalText(value)} ms`);
 
 export function ConnectionDetails({ connection }: { connection?: Connection }) {
   if (!connection) return null;
-  if (!connection.enabled) return <Facts isList rows={[[t("internet"), t("checksOff"), t("turnOnConnectionChecks")]]} />;
+  if (!connection.enabled) return <Facts rows={[[t("internet"), t("checksOff"), t("turnOnConnectionChecks")]]} />;
   const last = connection.checks.at(-1);
   const state = connection.problem ? undefined : last && (last.latency_ms === null ? t("offline") : t("online"));
   return (
     <>
-      <Facts isList rows={[[t("internet"), state], [t("latency"), milliseconds(connection.latency_ms)], [t("jitter"), milliseconds(connection.jitter_ms)]]} />
+      <Tiles
+        tiles={[
+          { label: t("internet"), value: state, level: state === undefined ? undefined : last?.latency_ms === null ? "danger" : "good" },
+          { label: t("latency"), value: milliseconds(connection.latency_ms), level: latencyLevel(connection.latency_ms) },
+          { label: t("jitter"), value: milliseconds(connection.jitter_ms), level: jitterLevel(connection.jitter_ms) },
+        ]}
+      />
       {connection.problem && <p className="fl-note">{connection.problem}</p>}
       <div className="resource-checks" role="img" aria-label={t("countOfTotalChecksAnswered", { count: connection.checks.filter(({ latency_ms }) => latency_ms !== null).length, total: connection.checks.length })}>
         {connection.checks.map(({ latency_ms }, index) => <i key={index} data-lost={latency_ms === null || undefined} />)}
@@ -402,9 +433,9 @@ export function ConnectionDetails({ connection }: { connection?: Connection }) {
 
 type Row = [label: string, value: ReactNode, hint?: string];
 
-function Facts({ rows, isList = false }: { rows: Row[]; isList?: boolean }) {
+function Facts({ rows }: { rows: Row[] }) {
   return (
-    <dl className={`resource-legend ${isList ? "resource-rows" : "resource-facts"}`}>
+    <dl className="resource-legend resource-rows">
       {rows.map(([label, value, hint], index) => (
         <div key={`${label}-${index}`} title={hint}>
           <dt>{label}</dt>
@@ -415,33 +446,69 @@ function Facts({ rows, isList = false }: { rows: Row[]; isList?: boolean }) {
   );
 }
 
-function PressureLevel({ pressure, share = null }: { pressure: Resources["pressure"]; share?: number | null }) {
+interface Tile {
+  label: string;
+  value: string | undefined;
+  level?: Level;
+  hint?: string;
+}
+
+function Tiles({ tiles, columns = tiles.length }: { tiles: Tile[]; columns?: number }) {
+  return (
+    <dl className="resource-tiles" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+      {tiles.map(({ label, value, level, hint }) => (
+        <div key={label} title={hint}>
+          <dt>{label}</dt>
+          <dd data-level={level}>
+            <Mark level={level} />
+            {value ?? MISSING}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Mark({ level }: { level?: Level }) {
+  if (!level || level === "good") return null;
   return (
     <>
-      {pressure && pressure !== "normal" && <i className="resource-warning" />}
-      {pressure ? PRESSURE_LABELS[pressure] : MISSING}
-      {share !== null && ` ${joined(percent(share))}`}
+      <i className="resource-warning" />
+      <span className="fl-hidden">{LEVEL_LABELS[level]} </span>
     </>
   );
 }
 
-function Big({ quantity, suffix }: { quantity?: Quantity; suffix?: string }) {
+function Reading({ level, children }: { level?: Level; children: ReactNode }) {
   return (
-    <strong className="resource-big">
+    <span data-level={level}>
+      <Mark level={level} />
+      {children}
+    </span>
+  );
+}
+
+function Big({ quantity, suffix, level }: { quantity?: Quantity; suffix?: string; level?: Level }) {
+  return (
+    <strong className="resource-big" data-level={level}>
+      <Mark level={level} />
       {quantity ? quantity.value : MISSING}
       {quantity && <small>{suffix ?? quantity.unit}</small>}
     </strong>
   );
 }
 
-function Fact({ label, value, tone }: { label: string; value: string; tone?: string }) {
+function Fact({ label, value, tone, level }: { label: string; value: string; tone?: string; level?: Level }) {
   return (
     <div className="resource-fact">
       <span>
         {tone && <i data-tone={tone} />}
         {label}
       </span>
-      <b>{value}</b>
+      <b data-level={level}>
+        <Mark level={level} />
+        {value}
+      </b>
     </div>
   );
 }
