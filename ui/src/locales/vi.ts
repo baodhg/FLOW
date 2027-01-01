@@ -945,6 +945,8 @@ export const vi: Record<keyof typeof en, string> = {
   linkDown: "Mất kết nối",
   hardwareAddress: "Địa chỉ MAC",
   hardwareAddressHidden: "macOS không cho FLOW đọc địa chỉ này",
+  factoryAddress: "MAC gốc của máy",
+  currentAddressHidden: "macOS không cho FLOW đọc địa chỉ {port} đang dùng",
   localAddress: "IP nội bộ",
   noActiveConnection: "Máy chưa có kết nối mạng.",
   cannotReadTheDevice: "Chưa đọc được thông tin thiết bị",

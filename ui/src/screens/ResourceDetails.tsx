@@ -381,13 +381,18 @@ function driveTiles(drive: ResourceDevice["drive"] | undefined): Tile[] {
   ];
 }
 
+function addressRow(link: ResourceDevice["link"] | undefined): Row {
+  if (link?.is_hardware_address_hidden && link.factory_address) return [t("factoryAddress"), link.factory_address, t("currentAddressHidden", { port: link.port ?? link.interface })];
+  return [t("hardwareAddress"), link?.hardware_address ?? undefined, link?.is_hardware_address_hidden ? t("hardwareAddressHidden") : undefined];
+}
+
 function linkRows(link: ResourceDevice["link"] | undefined): Row[] {
   const state = link?.is_active == null ? undefined : link.is_active ? t("linkUp") : t("linkDown");
   const addresses = link?.addresses.length ? link.addresses : [undefined];
   return [
     [t("networkInterface"), link ? (link.port ? `${link.port} (${link.interface})` : link.interface) : undefined],
     [t("linkState"), state === undefined ? undefined : <Reading level={link?.is_active ? "good" : "danger"}>{state}</Reading>],
-    [t("hardwareAddress"), link?.hardware_address ?? undefined, link?.is_hardware_address_hidden ? t("hardwareAddressHidden") : undefined],
+    addressRow(link),
     ...addresses.map((address): Row => [address?.includes(":") ? "IPv6" : t("localAddress"), address]),
   ];
 }

@@ -233,6 +233,16 @@ test("số lớn đổi ngay, không có hiệu ứng lật che mất số", () 
   assert.doesNotMatch(markup, /fl-roll/);
 });
 
+test("macOS che địa chỉ đang dùng thì hiện địa chỉ gốc với nhãn riêng, không gọi là địa chỉ đang dùng", () => {
+  const link = { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: null, is_hardware_address_hidden: true, factory_address: "02:00:00:00:00:07", addresses: [], received: 1, sent: 1 };
+  const hidden = draw(screens.LinkDetails, { link });
+  assert.match(hidden, /title="macOS không cho FLOW đọc địa chỉ Wi-Fi đang dùng"><dt>MAC gốc của máy<\/dt><dd>02:00:00:00:00:07/);
+  assert.doesNotMatch(hidden, /Địa chỉ MAC/);
+  const known = draw(screens.LinkDetails, { link: { ...link, hardware_address: "02:00:00:00:00:01", is_hardware_address_hidden: false } });
+  assert.match(known, /Địa chỉ MAC<\/dt><dd>02:00:00:00:00:01/);
+  assert.doesNotMatch(known, /MAC gốc/);
+});
+
 test("địa chỉ IPv6 ghi đúng là IPv6, không ghi là IP nội bộ", () => {
   const link = { interface: "en0", port: "Wi-Fi", is_active: true, hardware_address: null, addresses: ["192.0.2.7", "2001:db8::1"], received: 1, sent: 1 };
   const markup = draw(screens.LinkDetails, { link });
