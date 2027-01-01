@@ -467,6 +467,234 @@ fn lõi_và_terminal_độc_lập_với_desk_và_tauri() {
     }
 }
 
+fn command_set(label: &str, names: Vec<String>) -> BTreeSet<String> {
+    let count = names.len();
+    let set: BTreeSet<_> = names.into_iter().collect();
+    assert!(!set.is_empty(), "{label}: no commands found");
+    assert_eq!(set.len(), count, "{label}: duplicate command");
+    set
+}
+
+fn check_command_set(
+    label: &str,
+    expected: &BTreeSet<String>,
+    found: &BTreeSet<String>,
+) -> Result<(), String> {
+    let missing: Vec<_> = expected.difference(found).collect();
+    let extra: Vec<_> = found.difference(expected).collect();
+    if missing.is_empty() && extra.is_empty() {
+        return Ok(());
+    }
+    Err(format!("{label}: missing {missing:?}, extra {extra:?}"))
+}
+
+fn active_capabilities(config: &str) -> BTreeSet<String> {
+    let value: serde_json::Value = serde_json::from_str(config).unwrap();
+    let names = serde_json::from_value(value["app"]["security"]["capabilities"].clone()).unwrap();
+    command_set("active capabilities", names)
+}
+
+fn is_local_window(value: &serde_json::Value, window: &str) -> bool {
+    value["identifier"] == window
+        && value["windows"] == serde_json::json!([window])
+        && value["remote"].is_null()
+        && value["webviews"].is_null()
+        && (value["local"].is_null() || value["local"] == true)
+}
+
+fn capability_of(json: &str, window: &str) -> BTreeSet<String> {
+    let value: serde_json::Value = serde_json::from_str(json).unwrap();
+    assert!(
+        is_local_window(&value, window),
+        "{window}: unexpected capability scope"
+    );
+    command_set(
+        window,
+        value["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|permission| {
+                let permission = permission.as_str().unwrap();
+                permission.strip_prefix("allow-").unwrap().replace('-', "_")
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn khai_báo_lệnh_desk_khớp_manifest_kiểu_trang_và_quyền_cửa_sổ() {
+    let declared = command_set(
+        "Rust commands",
+        files_under("desk/src")
+            .into_iter()
+            .filter(|file| file.ends_with(".rs"))
+            .flat_map(|file| {
+                captures(
+                    r"(?m)^#\[tauri::command[^\n]*\]\s+pub\s+(?:async\s+)?fn\s+(\w+)",
+                    &read(&file),
+                )
+            })
+            .collect(),
+    );
+    let registration = captures(
+        r"(?ms)tauri::generate_handler!\[(.*?)^\s*\]\)",
+        &read("desk/src/lib.rs"),
+    );
+    let registered = command_set(
+        "Tauri handlers",
+        captures(r"(?m)^\s+\w+::(\w+),\s*$", &registration[0]),
+    );
+    check_command_set("Tauri handlers", &declared, &registered).unwrap();
+
+    let manifest = captures(
+        r"(?ms)^const COMMANDS:[^\n]+?=\s*&\[(.*?)^\];",
+        &read("desk/build.rs"),
+    );
+    let manifest = command_set("app manifest", captures(r#""([a-z_]+)""#, &manifest[0]));
+    check_command_set("app manifest", &declared, &manifest).unwrap();
+
+    let typed = command_set(
+        "UI commands",
+        [
+            ("ui/src/core.ts", "Commands"),
+            ("ui/src/mcpServers.ts", "McpCommands"),
+            ("ui/src/agentUsage.ts", "UsageCommands"),
+        ]
+        .into_iter()
+        .flat_map(|(file, name)| {
+            let interfaces = captures(
+                &format!(r"(?ms)^(?:export )?interface {name}[^\n]*\{{\n(.*?)^\}}"),
+                &read(file),
+            );
+            captures(r"(?m)^  ([a-z_]+):\s*\{\s*input:", &interfaces[0])
+        })
+        .collect(),
+    );
+    check_command_set("UI commands", &declared, &typed).unwrap();
+
+    let panel: BTreeSet<_> = ["resources", "resource_apps", "close_resources"]
+        .map(str::to_owned)
+        .into_iter()
+        .collect();
+    let main: BTreeSet<_> = declared
+        .iter()
+        .filter(|name| *name != "close_resources")
+        .cloned()
+        .collect();
+    let active = active_capabilities(&read("desk/tauri.conf.json"));
+    let expected = BTreeSet::from(["main".to_owned(), "resources".to_owned()]);
+    check_command_set("active capabilities", &expected, &active).unwrap();
+
+    let main_capability = capability_of(&read("desk/capabilities/main.json"), "main");
+    let panel_capability = capability_of(&read("desk/capabilities/resources.json"), "resources");
+    check_command_set("main capability", &main, &main_capability).unwrap();
+    check_command_set("resources capability", &panel, &panel_capability).unwrap();
+
+    let web = read("web/src/page.rs");
+    let foreground = captures(r"(?m)^const FOLDER_COMMANDS:.*?=\s*(\[[^\]]+\])", &web);
+    let foreground: Vec<String> = serde_json::from_str(&foreground[0]).unwrap();
+    let foreground = command_set("Web native dialogs", foreground);
+    let expected = ["choose_folder", "choose_worktree_directory"]
+        .map(str::to_owned)
+        .into_iter()
+        .collect();
+    check_command_set("Web native dialogs", &expected, &foreground).unwrap();
+    assert!(foreground.is_subset(&main_capability));
+}
+
+#[test]
+fn phát_hiện_lệnh_thiếu_quyền_và_quyền_sang_sai_cửa_sổ() {
+    let expected = BTreeSet::from(["read_changes".to_owned()]);
+    let valid = r#"{"identifier":"main","windows":["main"],"permissions":["allow-read-changes"]}"#;
+    let invalid = valid.replace("allow-read-changes", "allow-close-resources");
+    assert!(check_command_set("main", &expected, &capability_of(valid, "main")).is_ok());
+    assert_eq!(
+        check_command_set("main", &expected, &capability_of(&invalid, "main")),
+        Err("main: missing [\"read_changes\"], extra [\"close_resources\"]".to_owned())
+    );
+}
+
+#[test]
+fn phát_hiện_capability_ngoài_danh_sách_và_phạm_vi_trang_từ_xa() {
+    let expected = BTreeSet::from(["main".to_owned(), "resources".to_owned()]);
+    let valid = r#"{"app":{"security":{"capabilities":["main","resources"]}}}"#;
+    let expanded = valid.replace(r#""resources""#, r#""resources","other""#);
+    assert!(
+        check_command_set(
+            "active capabilities",
+            &expected,
+            &active_capabilities(valid)
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        check_command_set(
+            "active capabilities",
+            &expected,
+            &active_capabilities(&expanded)
+        ),
+        Err("active capabilities: missing [], extra [\"other\"]".to_owned())
+    );
+
+    let local = serde_json::json!({"identifier": "main", "windows": ["main"]});
+    let mut remote = local.clone();
+    remote["remote"] = serde_json::json!({"urls": ["https://example.invalid"]});
+    let mut cross_window = local.clone();
+    cross_window["webviews"] = serde_json::json!(["*"]);
+    assert!(is_local_window(&local, "main"));
+    assert!(!is_local_window(&remote, "main"));
+    assert!(!is_local_window(&cross_window, "main"));
+}
+
+fn core_boundary_uses(file: &str, source: &str) -> Vec<&'static str> {
+    let boundaries = [
+        (
+            "src/runtime.rs",
+            "HTTP client",
+            r"(?m)(?:\bureq\s*::|^\s*use\s+ureq\b)",
+        ),
+        (
+            "src/process.rs",
+            "process command",
+            r"(?s)\bstd\s*::\s*process\s*::\s*(?:Command\b|\{[^}]*\bCommand\b)",
+        ),
+    ];
+    boundaries
+        .into_iter()
+        .filter(|(owner, _, pattern)| {
+            file != *owner && Regex::new(pattern).unwrap().is_match(source)
+        })
+        .map(|(_, boundary, _)| boundary)
+        .collect()
+}
+
+#[test]
+fn lõi_gọi_http_và_khởi_chạy_lệnh_qua_đúng_mô_đun() {
+    for file in files_under("src") {
+        if file.ends_with(".rs") && !file.ends_with("/tests.rs") {
+            let uses = core_boundary_uses(&file, &without_tests(&read(&file)));
+            assert!(uses.is_empty(), "{file}: {uses:?}");
+        }
+    }
+}
+
+#[test]
+fn phát_hiện_lối_gọi_http_và_chạy_lệnh_nằm_ngoài_mô_đun_chủ() {
+    let network = "use ureq::Agent;";
+    let process = "use std::process::{Child, Command};";
+    assert!(core_boundary_uses("src/runtime.rs", network).is_empty());
+    assert!(core_boundary_uses("src/process.rs", process).is_empty());
+    assert_eq!(
+        core_boundary_uses("src/workspace.rs", network),
+        ["HTTP client"]
+    );
+    assert_eq!(
+        core_boundary_uses("src/workspace.rs", process),
+        ["process command"]
+    );
+}
+
 const FOUNDATIONS: [&str; 6] = [
     "Bàn giao",
     "Kiến trúc",
