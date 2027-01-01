@@ -21,7 +21,42 @@ pub const MAX_ANSWER_BYTES: usize = 64 * MIB;
 pub(crate) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 static GIT_VERSION_CHECK: OnceLock<std::result::Result<(), String>> = OnceLock::new();
 type DriverSlot = Arc<Mutex<Option<CachedDriverOverrides>>>;
-static CONFIG_CACHE: OnceLock<Mutex<BTreeMap<std::path::PathBuf, DriverSlot>>> = OnceLock::new();
+static CONFIG_CACHE: OnceLock<Mutex<ConfigCache>> = OnceLock::new();
+const MAX_CACHED_CONFIGS: usize = 1_024;
+
+struct ConfigCache {
+    entries: BTreeMap<std::path::PathBuf, (DriverSlot, u64)>,
+    most: usize,
+    turn: u64,
+}
+
+impl ConfigCache {
+    fn new(most: usize) -> Self {
+        Self {
+            entries: BTreeMap::new(),
+            most,
+            turn: 0,
+        }
+    }
+
+    fn slot(&mut self, directory: &Path) -> DriverSlot {
+        self.turn += 1;
+        let (slot, used) = self.entries.entry(directory.to_path_buf()).or_default();
+        *used = self.turn;
+        let slot = Arc::clone(slot);
+        while self.entries.len() > self.most {
+            let oldest = self
+                .entries
+                .iter()
+                .filter(|(_, (slot, _))| Arc::strong_count(slot) == 1)
+                .min_by_key(|(_, (_, used))| *used)
+                .map(|(path, _)| path.clone());
+            let Some(oldest) = oldest else { break };
+            self.entries.remove(&oldest);
+        }
+        slot
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ConfigFileStamp {
@@ -240,11 +275,11 @@ pub(crate) fn run_git_over(
 }
 
 fn cached_driver_overrides(directory: &Path, limit: Duration) -> Result<Arc<[String]>> {
-    let cache = CONFIG_CACHE.get_or_init(|| Mutex::new(BTreeMap::new()));
-    let slot = {
-        let mut entries = cache.lock().unwrap_or_else(PoisonError::into_inner);
-        entries.entry(directory.to_path_buf()).or_default().clone()
-    };
+    let cache = CONFIG_CACHE.get_or_init(|| Mutex::new(ConfigCache::new(MAX_CACHED_CONFIGS)));
+    let slot = cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .slot(directory);
     let mut entry = slot.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(cached) = entry.as_ref()
         && cached
@@ -257,9 +292,9 @@ fn cached_driver_overrides(directory: &Path, limit: Duration) -> Result<Arc<[Str
     *entry = None;
     let result = load_driver_overrides(directory, limit, &mut entry);
     if entry.is_none() {
-        let mut entries = cache.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
         if Arc::strong_count(&slot) == 2 {
-            entries.remove(directory);
+            cache.entries.remove(directory);
         }
     }
     result
@@ -920,7 +955,7 @@ mod tests {
             );
         }
         cached_driver_overrides(&first, Duration::from_secs(5)).unwrap();
-        let slot = CONFIG_CACHE.get().unwrap().lock().unwrap()[&first].clone();
+        let slot = CONFIG_CACHE.get().unwrap().lock().unwrap().slot(&first);
         let guard = slot.lock().unwrap();
         let (send, receive) = std::sync::mpsc::channel();
         let worker = thread::spawn(move || {
@@ -966,6 +1001,102 @@ mod tests {
         fs::write(&config, "").unwrap();
         assert!(load().is_empty());
         assert_eq!(first[0], "filter.test.clean=");
+    }
+
+    fn repositories(root: &Path, count: usize) -> Vec<std::path::PathBuf> {
+        let root = root.canonicalize().unwrap();
+        (0..count)
+            .map(|index| {
+                let git = root.join(index.to_string()).join(".git");
+                fs::create_dir_all(git.join("objects")).unwrap();
+                fs::create_dir(git.join("refs")).unwrap();
+                fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+                fs::write(
+                    git.join("config"),
+                    "[core]\n repositoryformatversion = 0\n[filter \"lfs\"]\n clean = git-lfs clean\n smudge = git-lfs smudge\n process = git-lfs filter-process\n",
+                )
+                .unwrap();
+                root.join(index.to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bộ_nhớ_cấu_hình_có_trần_và_bỏ_cây_lâu_không_dùng_trước() {
+        let root = tempfile::tempdir().unwrap();
+        let trees = repositories(root.path(), 5);
+        let mut cache = ConfigCache::new(3);
+        let slots: Vec<_> = trees[..3].iter().map(|tree| cache.slot(tree)).collect();
+        drop(slots);
+        cache.slot(&trees[0]);
+        cache.slot(&trees[3]);
+        assert_eq!(cache.entries.len(), 3);
+        assert!(!cache.entries.contains_key(&trees[1]));
+        assert!(cache.entries.contains_key(&trees[0]));
+
+        let held: Vec<_> = [0, 2, 3]
+            .map(|index| cache.slot(&trees[index]))
+            .into_iter()
+            .collect();
+        cache.slot(&trees[4]);
+        for index in [0, 2, 3] {
+            assert!(
+                cache.entries.contains_key(&trees[index]),
+                "a tree being read was dropped"
+            );
+        }
+        drop(held);
+        cache.slot(&trees[1]);
+        assert_eq!(cache.entries.len(), 3);
+    }
+
+    #[test]
+    #[ignore = "opens two hundred small repositories and measures the configuration cache"]
+    fn đo_bộ_nhớ_cấu_hình_sau_200_repo() {
+        let resident = || {
+            let output = Command::new("/bin/ps")
+                .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+                .output()
+                .unwrap();
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .trim()
+                .parse::<u64>()
+                .unwrap()
+        };
+        let entries = || {
+            CONFIG_CACHE
+                .get()
+                .map_or(0, |cache| cache.lock().unwrap().entries.len())
+        };
+        let root = tempfile::tempdir().unwrap();
+        let trees = repositories(root.path(), 200);
+        cached_driver_overrides(&trees[0], Duration::from_secs(5)).unwrap();
+        let before = resident();
+        let started = Instant::now();
+        for tree in &trees {
+            assert_eq!(
+                cached_driver_overrides(tree, Duration::from_secs(5))
+                    .unwrap()
+                    .len(),
+                3
+            );
+        }
+        let first = started.elapsed();
+        let (opened, opened_entries) = (resident(), entries());
+        let started = Instant::now();
+        for tree in &trees {
+            cached_driver_overrides(tree, Duration::from_secs(5)).unwrap();
+        }
+        let again = started.elapsed();
+        drop(root);
+        println!(
+            "budget git-config-200 entries={opened_entries} rss_added_kib={} first_ms={} again_ms={} entries_after={}",
+            opened.saturating_sub(before),
+            first.as_millis(),
+            again.as_millis(),
+            entries()
+        );
     }
 
     #[test]

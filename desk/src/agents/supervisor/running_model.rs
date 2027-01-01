@@ -1211,6 +1211,85 @@ mod tests {
             .len()
     }
 
+    struct Helpers(Vec<std::process::Child>);
+
+    impl Helpers {
+        fn start(count: usize, open_files: usize) -> Self {
+            let holder = format!(
+                "ulimit -n 4096; exec /usr/bin/perl -e 'my @f; for (1..{open_files}) {{ open(my $x, \"<\", \"/etc/hosts\") or die; push @f, $x }} sleep 300'"
+            );
+            let helpers = Self(
+                (0..count)
+                    .map(|index| {
+                        let script = if index + 1 == count {
+                            holder.as_str()
+                        } else {
+                            "exec /bin/sleep 300"
+                        };
+                        std::process::Command::new("/bin/sh")
+                            .args(["-c", script])
+                            .spawn()
+                            .unwrap()
+                    })
+                    .collect(),
+            );
+            let last = *helpers.ids().last().unwrap() as i32;
+            let deadline = std::time::Instant::now() + Duration::from_secs(10);
+            while pidinfo::<BSDInfo>(last, 0).map_or(0, |info| info.pbi_nfiles) < open_files as u32
+            {
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            helpers
+        }
+
+        fn ids(&self) -> Vec<u32> {
+            self.0.iter().map(std::process::Child::id).collect()
+        }
+    }
+
+    impl Drop for Helpers {
+        fn drop(&mut self) {
+            for child in &mut self.0 {
+                let _ = child.kill();
+            }
+            for child in &mut self.0 {
+                let _ = child.wait();
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "measures listing open files of up to five hundred idle processes"]
+    fn đo_dò_tệp_đang_mở_của_codex_và_agy() {
+        for count in [1, 50, 500] {
+            let helpers = Helpers::start(count, 1_000);
+            let processes = helpers.ids();
+            for kind in [RecordKind::Codex, RecordKind::Antigravity] {
+                let mut sync = ModelSync::default();
+                let mut samples = Vec::new();
+                for _ in 0..32 {
+                    let subject = Subject {
+                        kind,
+                        config_folder: None,
+                        known_id: None,
+                        started: SystemTime::UNIX_EPOCH,
+                        launch_effort: None,
+                    };
+                    let started = std::time::Instant::now();
+                    let readings = sync.read(vec![(0, subject, processes.clone())]);
+                    samples.push(started.elapsed().as_micros());
+                    assert!(matches!(readings[0].1, Ok(Observed::Unconfirmed)));
+                }
+                samples.sort_unstable();
+                println!(
+                    "budget open-files-{kind:?}-{count} p50_us={} longest_us={}",
+                    samples[16], samples[31]
+                );
+            }
+        }
+    }
+
     #[test]
     #[ignore = "measures discovery using five local fixtures with no transcript bytes"]
     fn đo_dò_bản_ghi_khi_năm_phiên_chưa_mở_log() {

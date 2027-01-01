@@ -786,6 +786,9 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Mẫu đề xuất tính năng |
 | `.github/ISSUE_TEMPLATE/review_finding.yml` | Mẫu cho phát hiện do công cụ AI soát mã |
 | `.github/ISSUE_TEMPLATE/config.yml` | Dẫn câu hỏi sang Discussions, báo lỗ hổng sang kênh riêng |
+| `.github/scripts/desk_budget.mjs` | Đo chi phí Git, cache cấu hình và dò tệp đang mở rồi so với mốc; `save` ghi mốc mới |
+| `.github/scripts/desk_budget.json` | Mốc số đo và chip của máy đã đo |
+| `.github/scripts/desk_budget.test.mjs` | Test đọc số đo và phát hiện tăng quá 10% |
 | `.github/scripts/issue_closure.mjs` | Quy tắc minh chứng khi đóng issue và khi PR đóng issue |
 | `.github/scripts/issue_closure.test.mjs` | Test quy tắc minh chứng |
 | `.github/scripts/issue_intake.mjs` | Quy tắc mục bắt buộc, nhãn trạng thái và điều kiện `ready` |
