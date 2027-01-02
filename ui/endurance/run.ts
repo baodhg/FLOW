@@ -1,7 +1,8 @@
+import { randomInt } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { CounterLedger, Total, kindOf, quantile } from "./ledger.ts";
 import { openFileCount, pause, processes, until, type Process } from "./machine.ts";
-import { Trial, type Session, type Shown, type Web } from "./trial.ts";
+import { STAND_IN_NAME, Trial, type Session, type Shown, type Web } from "./trial.ts";
 
 const COUNTERS = 2;
 const STAND_INS = 4;
@@ -9,6 +10,8 @@ const ANSWER_LIMIT = 180_000;
 const REPLAY_LIMIT = 30_000;
 const PULSE = 5_000;
 const OPEN_SHARE = 0.7;
+const FIRST_TOTAL = 1000;
+const LAST_TOTAL = 9000;
 
 type Sample = Record<"desk" | "hosts" | "sessions", { processes: number; kilobytes: number; seconds: number; files: number }>;
 
@@ -55,11 +58,11 @@ class Run {
     const web = await this.#trial.openWeb();
     const names = (await web.sessions()).map(({ name }) => name);
     for (let index = names.filter((name) => name === "counter").length; index < COUNTERS; index += 1) await web.start("counter", `counter-${index}`);
-    for (let index = names.filter((name) => name === "stand-in").length; index < standIns; index += 1) await web.start("stand-in", `stand-in-${index}`);
+    for (let index = names.filter((name) => name === STAND_IN_NAME).length; index < standIns; index += 1) await web.start(STAND_IN_NAME, `${STAND_IN_NAME}-${index}`);
     const sessions = await web.sessions();
     for (const { name, worktree } of sessions) {
       if (name === "counter") this.#counters.set(worktree, new CounterLedger());
-      else this.#totals.set(worktree, new Total());
+      else this.#totals.set(worktree, new Total(randomInt(FIRST_TOTAL, LAST_TOTAL)));
     }
     const { hosts, sessions: children } = await this.#trial.own();
     const firsts = new Set(hosts.map(({ id }) => id));
@@ -150,16 +153,16 @@ class Run {
     if (web.problems.length) this.#note("stderr", { lines: web.problems });
   }
 
-  async #ask(web: Web, { id, name, worktree }: Session, view: Shown): Promise<void> {
+  async #ask(web: Web, session: Session, view: Shown): Promise<void> {
+    const { name, worktree } = session;
     const total = this.#totals.get(worktree);
     if (!total) return;
     const question = total.ask((this.#cycle % 9) + 1);
-    const from = view.output.length;
     const begun = Date.now();
     this.#questions += 1;
     try {
-      await web.say(id, question);
-      await until(`${name} to answer ${total.expected}`, ANSWER_LIMIT, async () => total.isAnswered(view.output.slice(from)));
+      await web.say(session, question);
+      await until(`${name} to answer ${total.expected}`, ANSWER_LIMIT, async () => total.isAnswered(view.screen.text()));
       this.#answers.push(Date.now() - begun);
       this.#note("answered", { name, worktree, expected: total.expected, milliseconds: Date.now() - begun });
     } catch (error) {

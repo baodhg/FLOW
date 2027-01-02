@@ -32,6 +32,13 @@ test("agent trả lời đúng tổng mới được tính, câu hỏi không t�
   assert.equal(total.isAnswered("TOTAL=12"), true);
 });
 
+test("lượt chạy lại bắt đầu từ tổng khác nên câu trả lời cũ trên màn hình không được tính", () => {
+  const total = new Total(4200);
+  assert.match(total.ask(1), /starts at 4200\./);
+  assert.equal(total.isAnswered("TOTAL=1\nTOTAL=4200"), false);
+  assert.equal(total.isAnswered("TOTAL=1\nTOTAL=4201"), true);
+});
+
 test("bỏ mã điều khiển terminal, giữ chữ", () => {
   assert.equal(plain("\u001b]0;title\u0007\u001b[38;5;2mgreen\u001b[0m\u001b(B"), "green");
 });

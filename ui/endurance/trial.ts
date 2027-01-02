@@ -7,13 +7,16 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { connectedHosts, descendants, processes, until, type Process } from "./machine.ts";
+import { pastedText } from "../src/agentText.ts";
 import { CorePage } from "./page.ts";
+import { COLUMNS, ROWS, Screen } from "./screen.ts";
 
 const execute = promisify(execFile);
 const START_LIMIT = 60_000;
 const STOP_LIMIT = 30_000;
 const COUNTER = `(n=0; while :; do n=$((n+1)); echo "n=$n;"; sleep 1; done) & while IFS= read -r line; do echo "got <$line>"; done`;
-const STAND_IN = `t=0; while IFS= read -r line; do n=$(printf %s "$line" | tr -dc 0-9); t=$((t+n)); echo "TOTAL=$t"; done`;
+const STAND_IN = `t=0; while IFS= read -r line; do for n in $(printf %s "$line" | tr -cs 0-9 " "); do t=$((t+n)); done; echo "TOTAL=$t"; done`;
+export const STAND_IN_NAME = "stand-in";
 const HOST = /--flow-session-host|\/flow-agents/;
 
 export class Trial {
@@ -38,7 +41,7 @@ export class Trial {
     git("add", ".");
     git("commit", "-qm", "start");
     const agent = (name: string, script: string) => ({ name, program: "/bin/sh", arguments: ["-c", script], provider: "Example", enabled: true });
-    writeFileSync(this.at("home/Library/Application Support/FLOW/settings.json"), JSON.stringify({ worktree_directory: this.at("worktrees"), agents: [agent("counter", COUNTER), agent("stand-in", STAND_IN)], update_checks: false, pull_watch: false, connection_checks: false }));
+    writeFileSync(this.at("home/Library/Application Support/FLOW/settings.json"), JSON.stringify({ worktree_directory: this.at("worktrees"), agents: [agent("counter", COUNTER), agent(STAND_IN_NAME, STAND_IN)], update_checks: false, pull_watch: false, connection_checks: false }));
     execFileSync("/bin/cp", ["-Rc", app, this.at("bin/FLOW.app")]);
     execFileSync("/bin/cp", ["-c", web, this.at("bin/flow-web")]);
   }
@@ -130,6 +133,7 @@ export interface Session {
 }
 
 export class Shown {
+  readonly screen = new Screen();
   output = "";
   discarded = 0;
   exited = false;
@@ -161,16 +165,19 @@ export class Web {
     const decoder = new TextDecoder();
     const output = this.page.channel((message) => {
       if (message instanceof Uint8Array) {
+        shown.screen.write(message);
         shown.output += decoder.decode(message, { stream: true });
         void this.page.call("acknowledge_terminal", { id, bytes: message.length }).catch(() => undefined);
       } else if (message.kind === "discarded") shown.discarded = message.bytes;
       else if (message.kind === "exited") shown.exited = true;
     });
     await this.page.call("attach_agent", { id, output });
+    await this.page.call("resize_terminal", { id, rows: ROWS, columns: COLUMNS });
     return shown;
   }
 
-  async say(id: number, input: string): Promise<void> {
+  async say({ id, name }: Session, text: string): Promise<void> {
+    const input = name === STAND_IN_NAME ? text : pastedText(text);
     await this.page.call("paste_terminal", { id, input });
     await this.page.call("write_terminal", { id, input: "\r" });
   }

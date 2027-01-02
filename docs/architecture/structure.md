@@ -389,6 +389,8 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `ui/endurance/machine.ts` | Đọc tiến trình, tệp đang mở và Desk nào đang nối tới tiến trình giữ phiên |
 | `ui/endurance/ledger.ts` | Kiểm dòng đếm, phần đã gõ và tổng agent trả lời; không đụng tới máy |
 | `ui/endurance/ledger.test.ts` | Mất dòng, gõ trùng, trả lời sai tổng và thứ tự các kiểu vòng |
+| `ui/endurance/screen.ts` | Dựng màn hình của agent bằng xterm để đọc câu trả lời như người nhìn thấy |
+| `ui/endurance/screen.test.ts` | Câu trả lời vẽ thành nhiều mảnh vẫn đọc được |
 | `ui/web/nodeVersion.test.ts` | Node.js cũ, đúng mức, mới hơn và mức cần không đọc được |
 | `ui/setiIcons.mjs` | Tạo lại `icons.json` từ bản tải về của `jesseweed/seti-ui`; bản đang dùng ở commit `2d6c5e68` |
 | `ui/preview.mjs` | Chạy bản xem trên trình duyệt ở `127.0.0.1` từ `target/ui-preview/`, tự tải lại khi sửa mã |

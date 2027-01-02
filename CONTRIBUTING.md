@@ -185,7 +185,7 @@ npm run endurance -- run /private/tmp/flow-trial 0.1 10 3 1
 
 `run` takes the folder, the hours, the number of cycles, the number of questions, and `1` to start stand-ins instead of using real agents. Each cycle opens the packaged app, the development core, or one while the other runs, then quits or kills it. Two counters write a line every second, and the run fails if a line or an input is lost or repeated, a process is replaced, a Desk process is left behind, or an agent does not give the right running total within three minutes. `log.jsonl` holds every step and `report.json` the result.
 
-For a run of many hours, start it with `launchd` and `caffeinate -i`, so that closing a terminal does not end it. macOS stops background jobs from reading `~/Desktop` and `~/Documents`: copy `ui/package.json`, `ui/web/frames.ts` and `ui/endurance/` to a folder outside them first, and keep the same layout.
+For a run of many hours, start it with `launchd` and `caffeinate -i`, so that closing a terminal does not end it. macOS stops background jobs from reading `~/Desktop` and `~/Documents`: copy `ui/package.json`, `ui/node_modules/`, `ui/src/`, `ui/web/` and `ui/endurance/` to a folder outside them first, and keep the same layout.
 
 For real agents, pass the home entries their programs need to `prepare`, for example `.codex`; they become links to your own. Start the sessions yourself with `npm run endurance -- app /private/tmp/flow-trial` and answer their trust questions, close the app, and leave out the last `1`. Questions use your own plan with the provider, so agree on their number first. Before you delete the folder, delete the links in its `home`.
 

@@ -29,15 +29,21 @@ export class CounterLedger {
 }
 
 export class Total {
-  #total = 0;
+  #total: number;
+  readonly #start: number;
   #asked = 0;
+
+  constructor(start = 0) {
+    this.#start = start;
+    this.#total = start;
+  }
 
   get expected(): string {
     return `TOTAL=${this.#total}`;
   }
 
   ask(amount: number): string {
-    const start = this.#asked === 0 ? "Keep a running total that starts at zero. Do not use tools and do not read files. " : "";
+    const start = this.#asked === 0 ? `Keep a running total that starts at ${this.#start}. Do not use tools and do not read files. ` : "";
     this.#asked += 1;
     this.#total += amount;
     return `${start}Add ${amount} to the running total. Answer with one line: the word TOTAL, an equals sign and the new total.`;
