@@ -85,7 +85,7 @@ test("menu của tab và của phiên làm đúng việc", () => onDesk(async (d
   await desk.chrome.until("the agent to stop", `${row}.ariaLabel.includes("Stopped")`);
 }));
 
-test("gõ ở một chỗ không làm cả màn hình chạy lại", () => onDesk(async (desk) => {
+test("gõ trong hộp thoại không làm bảng hỏi mã đang mở chạy lại", () => onDesk(async (desk) => {
   await pick(desk, "Meta+p", "first");
   await currentTab(desk, "first");
   desk.write("worktrees/first/wanted.txt", "wanted\n");
@@ -105,7 +105,13 @@ test("gõ ở một chỗ không làm cả màn hình chạy lại", () => onDes
     assert.ok(rendered.every((components) => Object.keys(components).length), `${name}: ${JSON.stringify(rendered)}`);
     const quiet = rendered.filter((components) => !components.Workspace);
     assert.ok(quiet.length >= 3, `${name}: ${JSON.stringify(rendered)}`);
+    if (name === "ask") {
+      assert.ok(quiet.some((components) => components.AskPanel), JSON.stringify(rendered));
+    }
     if (!close) continue;
+    await amount(desk, QUESTION, 1);
+    assert.ok(quiet.every((components) => !components.AskPanel), `${name}: ${JSON.stringify(rendered)}`);
+    assert.equal(await valueOf(desk, QUESTION), "typed", name);
     await desk.chrome.press("Escape");
     await closed(desk, close);
   }
