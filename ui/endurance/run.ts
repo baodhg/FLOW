@@ -29,6 +29,7 @@ async function sampleOf(trial: Trial): Promise<Sample> {
 class Run {
   readonly #trial: Trial;
   readonly #log: string;
+  readonly #started = Date.now().toString(36);
   readonly #counters = new Map<string, CounterLedger>();
   readonly #totals = new Map<string, Total>();
   readonly #problems: string[] = [];
@@ -134,7 +135,7 @@ class Run {
     if (sessions.length !== wanted) this.#fail(`${sessions.length} sessions are listed, not ${wanted}`);
     const shown = new Map<Session, Shown>();
     for (const session of sessions) shown.set(session, await web.show(session.id));
-    const mark = `mark-${this.#cycle}`;
+    const mark = `mark-${this.#started}-${this.#cycle}`;
     for (const [{ id, worktree, name }, view] of shown) {
       const ledger = this.#counters.get(worktree);
       if (!ledger) continue;
