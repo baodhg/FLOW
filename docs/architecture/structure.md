@@ -768,6 +768,7 @@ Tệp chỉ dẫn cho công cụ AI cũng nằm ở gốc và là nơi duy nhấ
 | `docs/product/contributors.md` | Kế hoạch thu hút người đóng góp |
 | `docs/product/design.md` | Bố cục, thao tác, màu, chữ, chuyển động |
 | `docs/product/agent-workbench-acceptance.md` | Nguồn tham khảo, ảnh và cách nghiệm thu bản thử tạo phiên/giao việc |
+| `docs/product/handoff-trial.md` | Bài thử README cho người ngoài dự án, điều kiện đạt và cách ghi kết quả |
 | `docs/product/dictionary.md` | Thuật ngữ và các trường dữ liệu |
 | `docs/requirements/registry.yaml` | Sổ yêu cầu |
 | `docs/architecture/overview.md` | Các phần và bất biến |
